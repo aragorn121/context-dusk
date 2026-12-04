@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { barCells, split, turnsLeft } from '../hooks/register'
+import { barCells, sourcesOf, split, toolLabel, turnsLeft } from '../hooks/register'
 import { sceneSvg } from '../hooks/scene'
 
 const usageAt = (tokens: number) => ({
@@ -29,6 +29,23 @@ const usageAt = (tokens: number) => ({
         mcpTools: [],
         agents: [],
         autoCompactThreshold: 387_000,
+        messageBreakdown: {
+          toolCallTokens: 0,
+          toolResultTokens: 0,
+          attachmentTokens: 0,
+          assistantMessageTokens: 500,
+          userMessageTokens: 60_000,
+          redirectedContextTokens: 0,
+          unattributedTokens: 0,
+          toolCallsByType: [
+            { name: 'Read', callTokens: 1_000, resultTokens: 120_000 },
+            { name: 'Edit', callTokens: 4_000, resultTokens: 1_000 },
+            { name: 'Write', callTokens: 4_000, resultTokens: 1_000 },
+            { name: 'Grep', callTokens: 500, resultTokens: 28_500 },
+            { name: 'mcp__Claude_Browser__computer', callTokens: 1_000, resultTokens: 39_000 },
+          ],
+          attachmentsByType: [],
+        },
         isAutoCompactEnabled: true,
         apiUsage: null,
       },
@@ -108,7 +125,7 @@ test('crossing 80% warns once, turns to sunset and offers the checkpoint', async
   const gauge = await pane.find({ type: 'Svg' })
   expect(String((gauge?.props as { alt: string }).alt)).toContain('83% full, 57K left before auto-compact')
   expect((await pane.find({ type: 'Text', text: /^Sunset · / }))?.text).toBe('Sunset · time to checkpoint')
-  expect((await pane.find({ type: 'Text', text: /biggest part/ }))?.text).toBe('System prompt is the biggest part (30K).')
+  expect((await pane.find({ type: 'Text', text: /^Growing it/ }))?.text).toBe('Growing it: File reads 121K · Your messages 60K · Browser 40K')
   expect((await pane.find({ type: 'Button', key: 'overhead' }))?.props).toMatchObject({ label: "Show what's in it" })
   expect((await pane.find({ type: 'Text', text: /No compaction seen/ }))?.text).toBe('No compaction seen this session')
   await pane.unmount()
@@ -191,4 +208,22 @@ test('the bar splits conversation from overhead and fits its width', async () =>
   // Leans on the busier turn: 10K a turn, not the 4K average.
   expect(turnsLeft(r)?.perTurn).toBe(10_000)
   expect(turnsLeft({ ...r, history: [100_000, 101_000] })).toBe(null)
+})
+
+test('names what grows the conversation in plain words', async () => {
+  expect(toolLabel('Read')).toBe('File reads')
+  expect(toolLabel('mcp__ccd_session__mark_chapter')).toBe('App controls')
+  expect(toolLabel('mcp__5fc76465-f105-4935-970c-5453d107b2cf__query')).toBe('Connectors')
+  expect(toolLabel('mcp__plugin-authoring__scan_secrets')).toBe('authoring')
+  const s = sourcesOf({
+    toolCallsByType: [
+      { name: 'Edit', callTokens: 3_000, resultTokens: 500 },
+      { name: 'Write', callTokens: 2_000, resultTokens: 500 },
+      { name: 'Bash', callTokens: 100, resultTokens: 900 },
+    ],
+    attachmentsByType: [{ name: 'Images', tokens: 9_000 }],
+    userMessageTokens: 2_000,
+    assistantMessageTokens: 0,
+  })
+  expect(s.map(c => `${c.name} ${c.tokens}`).join(', ')).toBe('Images 9000, File edits 6000, Your messages 2000, Commands 1000')
 })

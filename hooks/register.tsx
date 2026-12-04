@@ -19,7 +19,7 @@ const RESERVE = '#d0463b'
 
 // Change the tag when Reading's fields change: it declines what an earlier
 // version stored, which outlives a reload.
-const reading = atom({ plugin: 'context-dusk', key: 'reading' } as const, null, { shape: 'reading-2' })
+const reading = atom({ plugin: 'context-dusk', key: 'reading' } as const, null, { shape: 'reading-3' })
 const warned = atom({ plugin: 'context-dusk', key: 'warned' } as const, 0)
 const showOverhead = atom({ plugin: 'context-dusk', key: 'showOverhead' } as const, false)
 
@@ -46,7 +46,6 @@ const kk = (t: number) => {
 }
 const share = (t: number, r: Reading) => `${Math.round((t / r.limit) * 100)}%`
 
-const isConnectors = (c: Category) => c.id === 'mcp_tools' || c.id === 'mcp_instructions'
 const isConversation = (c: Category) => c.id === 'messages' || (c.id === undefined && c.name === 'Messages')
 
 // Splits what's used into the conversation, which grows as you work, and the
@@ -57,6 +56,64 @@ export const split = (r: Reading) => {
   const parts = r.categories.filter(c => !isConversation(c))
 
   return { conversation, overhead: parts.reduce((a, c) => a + c.tokens, 0), parts }
+}
+
+// Plain names for what fills the conversation. Tools named here share a line;
+// a connector's or the app's own tools go under their server's name.
+const TOOL_NAMES: Record<string, string> = {
+  Read: 'File reads',
+  Write: 'File edits',
+  Edit: 'File edits',
+  NotebookEdit: 'File edits',
+  Bash: 'Commands',
+  Grep: 'Searches',
+  Glob: 'Searches',
+  WebSearch: 'Web searches',
+  WebFetch: 'Web pages',
+  Agent: 'Subagents',
+  Skill: 'Skills',
+  ToolSearch: 'Tool lookups',
+}
+const SERVER_NAMES: Record<string, string> = {
+  Claude_Browser: 'Browser',
+  'claude-in-chrome': 'Browser',
+  'computer-use': 'Screen control',
+  terminal: 'Terminal',
+  'claude-artifacts': 'Artifacts',
+  visualize: 'Visuals',
+}
+
+export const toolLabel = (tool: string) => {
+  if (TOOL_NAMES[tool] !== undefined) return TOOL_NAMES[tool]
+  const m = /^mcp__(.+?)__/.exec(tool)
+  if (m === null) return tool
+  const server = m[1]
+  if (SERVER_NAMES[server] !== undefined) return SERVER_NAMES[server]
+  if (server.startsWith('ccd_')) return 'App controls'
+  if (/^[0-9a-f]{8}-[0-9a-f-]{27}$/.test(server)) return 'Connectors'
+
+  return server.replace(/^plugin[_:-]/, '').replace(/[_-]+/g, ' ')
+}
+
+type MessageParts = {
+  toolCallsByType: { name: string; callTokens: number; resultTokens: number }[]
+  attachmentsByType: { name: string; tokens: number }[]
+  userMessageTokens: number
+  assistantMessageTokens: number
+}
+
+export const sourcesOf = (m: MessageParts): Category[] => {
+  const totals = new Map<string, number>()
+  const add = (name: string, tokens: number) => totals.set(name, (totals.get(name) ?? 0) + tokens)
+  for (const t of m.toolCallsByType) add(toolLabel(t.name), t.callTokens + t.resultTokens)
+  for (const a of m.attachmentsByType) add(a.name, a.tokens)
+  add('Your messages', m.userMessageTokens)
+  add("Claude's replies", m.assistantMessageTokens)
+
+  return [...totals]
+    .filter(([, tokens]) => tokens > 0)
+    .map(([name, tokens]) => ({ name, tokens }))
+    .sort((x, y) => y.tokens - x.tokens)
 }
 
 const compactPoint = (r: Reading) => r.compactAt ?? r.limit
@@ -167,6 +224,7 @@ const measure = async ($: EngineInterface, deep: boolean, isTurnEnd: boolean) =>
       history,
       categories,
       compactions: prev?.compactions ?? 0,
+      sources: b ? (b.messageBreakdown ? sourcesOf(b.messageBreakdown) : undefined) : prev?.sources,
       buffer: b ? b.categories.filter(c => c.kind === 'buffer').reduce((a, c) => a + c.tokens, 0) : prev?.buffer,
       lastCompactAt: prev?.lastCompactAt,
     }
@@ -393,8 +451,8 @@ export const register: Register = on => {
       )
       const isAction = fill >= 0.8
       const isOpen = await read($, showOverhead)
-      // Worth a line only when one part dominates: something to act on.
-      const biggest = parts[0] !== undefined && parts[0].tokens >= 20_000 ? parts[0] : undefined
+      // The three biggest sources, when each is worth a mention.
+      const growing = (r.sources ?? []).filter(c => c.tokens >= 1_000).slice(0, 3)
 
       return (
         <Box flexDirection="column" justifyContent="space-between" height="100%" paddingX={1} gap={2}>
@@ -415,18 +473,19 @@ export const register: Register = on => {
           <Box flexDirection="column" gap={2}>
             <Box flexDirection="column" gap={1}>
               {heading("What's in it")}
-              {line('●', stage.color, 'Conversation', 'grows', conversation, true)}
+              <Box flexDirection="column">
+                {line('●', stage.color, 'Conversation', 'grows', conversation, true)}
+                {growing.length > 0 && (
+                  <Box paddingLeft={2}>
+                    <Text size="caption" dimColor>
+                      Growing it: {growing.map(c => `${c.name} ${kk(c.tokens)}`).join(' · ')}
+                    </Text>
+                  </Box>
+                )}
+              </Box>
               {parts.length > 0 && (
                 <Box flexDirection="column">
                   {line('●', OVERHEAD, 'Overhead', 'fixed', overhead)}
-                  {biggest !== undefined && (
-                    <Box paddingLeft={2}>
-                      <Text size="caption" dimColor>
-                        {biggest.name} {biggest.name.endsWith('s') ? 'are' : 'is'} the biggest part ({kk(biggest.tokens)}).
-                        {isConnectors(biggest) ? ' Turning off unused connectors shrinks every session.' : ''}
-                      </Text>
-                    </Box>
-                  )}
                   {isOpen && (
                     <Box flexDirection="column" paddingLeft={2} paddingTop={1} gap={1}>
                       {parts.map(c => (

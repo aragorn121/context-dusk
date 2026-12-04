@@ -18,6 +18,8 @@ export type Reading = {
   categories: Category[]
   /** How many times this session has compacted while the mod watched. */
   compactions: number
+  /** What the conversation is made of, by source, largest first: tool results by tool, your messages, Claude's replies. */
+  sources?: Category[]
   /** The compaction reserve kept free at the top of the window. */
   buffer?: number
   /** When the mod last saw a compaction, in `$.clock.now()` milliseconds. */
