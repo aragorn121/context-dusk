@@ -520,6 +520,15 @@ export const register: Register = (on, options) => {
               )}
               {line('○', stage.color, 'Room left', '', roomLeft(r))}
               {line('▨', RESERVE, 'Reserve', 'auto-compact', reserve(r))}
+              {/* The four rows above add up to this: the window auto-compact works within. */}
+              <Box flexDirection="row" justifyContent="space-between" paddingTop={1}>
+                <Text weight="semibold">
+                  Total size<Text dimColor> compacts at {kk(compactPoint(r))}</Text>
+                </Text>
+                <Text tabular weight="semibold">
+                  {kk(r.limit)}
+                </Text>
+              </Box>
             </Box>
 
             <Box flexDirection="column" gap={1}>

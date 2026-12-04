@@ -127,6 +127,8 @@ test('crossing 80% warns once, turns to sunset and offers the checkpoint', async
   expect((await pane.find({ type: 'Text', text: /^Sunset · / }))?.text).toBe('Sunset · time to checkpoint')
   expect((await pane.find({ type: 'Text', text: /^Biggest:/ }))?.text).toBe('Biggest: File reads 121K · Your messages 60K · Browser 40K')
   expect((await pane.find({ type: 'Button', key: 'overhead' }))?.props).toMatchObject({ label: "Show what's in it" })
+  expect((await pane.find({ type: 'Text', text: /^Total size/ }))?.text).toBe('Total size compacts at 387K')
+  expect(await pane.find({ type: 'Text', text: /^400K$/ })).toBeDefined()
   expect((await pane.find({ type: 'Text', text: /No compaction seen/ }))?.text).toBe('No compaction seen this session')
   await pane.unmount()
 
