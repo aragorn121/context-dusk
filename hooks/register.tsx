@@ -2,6 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Category, Reading } from '../types'
+import { gaugeSvg, paceSvg } from './gauge'
 import { sceneSvg } from './scene'
 
 const PLUGIN = 'context-dusk'
@@ -14,19 +15,20 @@ const FALLBACK_LIMIT = 400_000
 // The fixed overhead in the bar and breakdown: neutral, so only the part you
 // control carries the stage colour.
 const OVERHEAD = '#8b93a1'
+const RESERVE = '#d0463b'
 
 // Change the tag when Reading's fields change: it declines what an earlier
 // version stored, which outlives a reload.
 const reading = atom({ plugin: 'context-dusk', key: 'reading' } as const, null, { shape: 'reading-2' })
 const warned = atom({ plugin: 'context-dusk', key: 'warned' } as const, 0)
 
-type Stage = { name: string; mood: string; color: string; hint: string }
+type Stage = { name: string; mood: string; status: string; color: string; hint: string }
 
 const STAGES: Stage[] = [
-  { name: 'Morning', mood: 'calm', color: '#5f8fb8', hint: 'Plenty of room. Carry on.' },
-  { name: 'Afternoon', mood: 'building', color: '#c9962e', hint: 'Over half full. Keep decisions written back as you go.' },
-  { name: 'Sunset', mood: 'warning', color: '#e07b39', hint: 'Time to checkpoint: write back, then end or compact.' },
-  { name: 'Dusk', mood: 'urgent', color: '#d0463b', hint: 'Auto-compact is close. Checkpoint now.' },
+  { name: 'Morning', mood: 'calm', status: 'plenty of room', color: '#5f8fb8', hint: 'Plenty of room. Carry on.' },
+  { name: 'Afternoon', mood: 'building', status: 'filling up', color: '#c9962e', hint: 'Over half full. Keep decisions written back as you go.' },
+  { name: 'Sunset', mood: 'warning', status: 'time to checkpoint', color: '#e07b39', hint: 'Time to checkpoint: write back, then end or compact.' },
+  { name: 'Dusk', mood: 'urgent', status: 'compact soon', color: '#d0463b', hint: 'Auto-compact is close. Checkpoint now.' },
 ]
 
 export const stageOf = (fill: number): Stage =>
@@ -296,8 +298,9 @@ export const register: Register = on => {
 
   // The panel.
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text, Button } = $.ui.resolve(e)
+    const { Box, Text, Button, Svg } = $.ui.resolve(e)
     const columns = e.props.bodyColumns ?? 40
+    const isRich = e.surface !== 'terminal' && Svg !== undefined
     const r = await read($, reading)
 
     if (r === null) {
@@ -327,6 +330,32 @@ export const register: Register = on => {
       )
     }
 
+    const { conversation, overhead, parts } = split(r)
+    const gauge = (isCompact: boolean, size: number) => (
+      <Svg
+        source={gaugeSvg({
+          conversation: conversation / r.limit,
+          overhead: overhead / r.limit,
+          reserve: reserve(r) / r.limit,
+          color: stage.color,
+          figure: `${pct(r)}%`,
+          left: `${kk(roomLeft(r))} left`,
+          note: 'before auto-compact',
+          size,
+          isCompact,
+        })}
+        alt={`Context ${pct(r)}% full, ${kk(roomLeft(r))} left before auto-compact. ${stage.name}: ${stage.status}.`}
+      />
+    )
+
+    if (e.props.placement === 'widget' && isRich) {
+      return (
+        <Box flexDirection="column" alignItems="center">
+          {gauge(true, 96)}
+        </Box>
+      )
+    }
+
     if (e.props.placement === 'widget') {
       return (
         <Box flexDirection="column">
@@ -338,10 +367,103 @@ export const register: Register = on => {
       )
     }
 
-    const { conversation, overhead, parts } = split(r)
     const left = turnsLeft(r)
     const deltas = growth(r.history)
     const sinceCompact = r.lastCompactAt === undefined ? undefined : (await $.clock.now()) - r.lastCompactAt
+
+    if (isRich) {
+      const line = (glyph: string, color: string, label: string, note: string, tokens: number, isStrong = false) => (
+        <Box flexDirection="row" justifyContent="space-between">
+          <Text>
+            <Text color={color}>{glyph}</Text> <Text weight={isStrong ? 'semibold' : 'regular'}>{label}</Text>
+            {note !== '' && <Text dimColor> {note}</Text>}
+          </Text>
+          <Text tabular weight={isStrong ? 'semibold' : 'regular'}>
+            {kk(tokens)}
+            <Text dimColor> {share(tokens, r).padStart(4)}</Text>
+          </Text>
+        </Box>
+      )
+      const heading = (text: string) => (
+        <Text size="caption" weight="semibold" dimColor>
+          {text.toUpperCase()}
+        </Text>
+      )
+      const isAction = fill >= 0.8
+
+      return (
+        <Box flexDirection="column" justifyContent="space-between" height="100%" paddingX={1} gap={2}>
+          <Box flexDirection="column" alignItems="center" gap={1}>
+            <Box borderStyle="round" borderColor={stage.color} paddingX={1}>
+              <Text color={stage.color} weight="semibold">
+                {stage.name} · {stage.status}
+              </Text>
+            </Box>
+            {gauge(false, Math.max(200, Math.min(300, columns * 7)))}
+            {fill >= 0.5 && (
+              <Text color={stage.color} weight={isAction ? 'semibold' : 'regular'}>
+                {stage.hint}
+              </Text>
+            )}
+          </Box>
+
+          <Box flexDirection="column" gap={2}>
+            <Box flexDirection="column" gap={1}>
+              {heading("What's in it")}
+              {line('●', stage.color, 'Conversation', 'grows', conversation, true)}
+              {parts.length > 0 && line('●', OVERHEAD, 'Overhead', 'fixed', overhead)}
+              {parts.length > 0 && (
+                <Text size="caption" dimColor>
+                  {parts.map(c => `${c.name} ${kk(c.tokens)}`).join(' · ')}. Every new session starts with this.
+                </Text>
+              )}
+              {line('○', stage.color, 'Room left', '', roomLeft(r))}
+              {line('▨', RESERVE, 'Reserve', 'auto-compact', reserve(r))}
+            </Box>
+
+            <Box flexDirection="column" gap={1}>
+              {heading('Pace')}
+              <Text>
+                {left === null ? (
+                  <Text dimColor>Turns left: estimating after a few more turns</Text>
+                ) : (
+                  <Text>
+                    <Text weight="semibold">About {left.turns} turns left</Text>
+                    <Text dimColor> at ~{kk(left.perTurn)} per turn</Text>
+                  </Text>
+                )}
+              </Text>
+              {deltas.length > 1 && (
+                <Svg
+                  source={paceSvg(deltas.slice(-12), stage.color, Math.max(160, Math.min(300, columns * 7)))}
+                  alt={`Growth over the last ${Math.min(12, deltas.length)} turns`}
+                />
+              )}
+              <Text dimColor>
+                {sinceCompact === undefined
+                  ? 'No compaction seen this session'
+                  : `Compacted ${ago(sinceCompact)} · ${r.compactions} this session`}
+              </Text>
+            </Box>
+          </Box>
+
+          <Box flexDirection="column" gap={1}>
+            <Box flexDirection="row" gap={1}>
+              <Button
+                key="checkpoint"
+                label="Checkpoint"
+                variant={isAction ? 'primary' : 'secondary'}
+                onPress={() => checkpoint($, r)}
+              />
+              <Button key="refresh" label="↻" dimColor onPress={() => refresh($, true)} />
+            </Box>
+            <Text size="caption" dimColor>
+              Checkpoint saves this session's decisions to the vault, so you can end or compact safely.
+            </Text>
+          </Box>
+        </Box>
+      )
+    }
 
     const row = (dot: string, label: string, note: string, tokens: number) => (
       <Box flexDirection="row" justifyContent="space-between">

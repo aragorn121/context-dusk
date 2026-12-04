@@ -105,12 +105,18 @@ test('crossing 80% warns once, turns to sunset and offers the checkpoint', async
   await band.unmount()
 
   const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await pane.find({ type: 'Text', text: /^83%$/ }))?.text).toBe('83%')
-  expect((await pane.find({ type: 'Text', text: /before auto-compact/ }))?.text).toContain('57K before auto-compact')
-  expect((await pane.find({ type: 'Text', text: /^300K/ }))?.text).toContain('300K')
-  expect((await pane.find({ type: 'Text', text: /System prompt 30K/ }))?.text).toContain('A new session starts')
-  expect((await pane.find({ type: 'Text', text: /No compaction seen/ }))?.text).toContain('auto at 387K')
+  const gauge = await pane.find({ type: 'Svg' })
+  expect(String((gauge?.props as { alt: string }).alt)).toContain('83% full, 57K left before auto-compact')
+  expect((await pane.find({ type: 'Text', text: /^Sunset · / }))?.text).toBe('Sunset · time to checkpoint')
+  expect((await pane.find({ type: 'Text', text: /System prompt 30K/ }))?.text).toContain('Every new session starts')
+  expect((await pane.find({ type: 'Text', text: /No compaction seen/ }))?.text).toBe('No compaction seen this session')
   await pane.unmount()
+
+  const text = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await text.find({ type: 'Text', text: /^83%$/ }))?.text).toBe('83%')
+  expect((await text.find({ type: 'Text', text: /before auto-compact/ }))?.text).toContain('57K before auto-compact')
+  expect((await text.find({ type: 'Text', text: /No compaction seen/ }))?.text).toContain('auto at 387K')
+  await text.unmount()
 
   tokens.now = 365_000
   await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 'x', reason: 'answer' })
