@@ -40,6 +40,18 @@ For example: `Put decisions in docs/DECISIONS.md and next steps in TODO.md.`
 
 The percentage is measured against the auto-compact window (about 400K tokens by default), not the full model window. The scene respects reduced motion and adapts to dark mode.
 
+## Changing the mod
+
+The easiest way is to ask Claude Code. Start a session, name the mod and its folder, and say what you want, for example: "Change the context-dusk mod in `~/.claude/mods/context-dusk`: make the clouds slower." Claude then:
+
+1. Edits the files and runs the tests with `claude plugin test .`.
+2. Raises the version in `.claude-plugin/plugin.json` (0.7.1 to 0.7.2 for a small change). The installer only picks up a new version.
+3. Installs it from a local copy with `claude plugin marketplace update local-mods`, then `claude plugin update context-dusk@local-mods`. These names assume you installed it from your own folder as a marketplace called `local-mods`. If you installed from GitHub, use `context-dusk` with your marketplace's name instead.
+
+Then start a fresh session to see the change. Avoid `/reload-plugins` in a session that's already running: it can leave two copies loaded, and both try to draw the sky.
+
+When you're happy with it, commit and push the change to your fork.
+
 ## Files
 
 - `hooks/register.tsx`: measuring, the bar, the panel, warnings and the slash command
