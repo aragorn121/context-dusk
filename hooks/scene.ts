@@ -115,6 +115,8 @@ const STARS: [number, number, number][] = (() => {
 })()
 
 const n = (x: number) => x.toFixed(1)
+// Full daylight until 0.7, gone by 0.9.
+const daylightAt = (p: number) => clamp((0.9 - p) / 0.2)
 
 export const sceneSvg = (fill: number): string => {
   const f = frameAt(fill)
@@ -132,35 +134,62 @@ export const sceneSvg = (fill: number): string => {
       ? `<g class="birds" opacity="${n(birds * 0.7)}">${bird(560, 230, 1.2)}${bird(610, 255, 0.9)}${bird(530, 270, 0.8)}</g>`
       : ''
 
-  // Trees: dark rounded crowns with a sunlit side by day, silhouettes by dusk.
-  const treeFar = mixColor(f.hillFar, '#0e1a12', 0.32)
+  // Trees: full, rounded crowns in small groups, lit on the side facing the
+  // sun by day, silhouettes by dusk.
+  const treeFar = mixColor(mixColor(f.hillFar, '#0e1a12', 0.3), f.skyMid, 0.08 * daylightAt(p))
   const treeNear = mixColor(f.hillNear, '#0e1a12', 0.34)
-  const leafLight = mixColor(f.hillNear, '#fff3b0', 0.35)
-  const round = (x: number, base: number, s: number, color: string) =>
-    `<rect x="${n(x - 2.5 * s)}" y="${n(base - 14 * s)}" width="${n(5 * s)}" height="${n(16 * s)}" fill="${mixColor(color, '#2a1d12', 0.4)}"/>` +
-    `<circle cx="${n(x - 9 * s)}" cy="${n(base - 22 * s)}" r="${n(13 * s)}" fill="${color}"/>` +
-    `<circle cx="${n(x + 9 * s)}" cy="${n(base - 21 * s)}" r="${n(12 * s)}" fill="${color}"/>` +
-    `<circle cx="${n(x)}" cy="${n(base - 34 * s)}" r="${n(15 * s)}" fill="${color}"/>` +
-    (sunlit > 0
-      ? `<circle cx="${n(x + 6 * s)}" cy="${n(base - 38 * s)}" r="${n(8 * s)}" fill="${leafLight}" opacity="${n(sunlit * 0.9)}"/>`
-      : '')
-  const poplar = (x: number, base: number, s: number, color: string) =>
-    `<ellipse cx="${n(x)}" cy="${n(base - 30 * s)}" rx="${n(9 * s)}" ry="${n(32 * s)}" fill="${color}"/>` +
-    (sunlit > 0
-      ? `<ellipse cx="${n(x + 3 * s)}" cy="${n(base - 38 * s)}" rx="${n(4 * s)}" ry="${n(18 * s)}" fill="${leafLight}" opacity="${n(sunlit * 0.8)}"/>`
-      : '')
+  const tree = (x: number, base: number, s: number, color: string) => {
+    const leaf = mixColor(color, '#fff3b0', 0.3)
+    const shade = mixColor(color, '#0e1a12', 0.25)
+    const puffs: [number, number, number][] = [
+      [-13, -20, 12], [12, -19, 12], [-6, -33, 14], [8, -34, 13], [0, -45, 12], [-17, -31, 9], [18, -30, 9],
+    ]
+
+    return (
+      `<path d="M${n(x - 2 * s)} ${base} L${n(x - 1.2 * s)} ${n(base - 22 * s)} L${n(x + 1.2 * s)} ${n(base - 22 * s)} L${n(x + 2 * s)} ${base} Z" fill="${mixColor(color, '#2a1d12', 0.45)}"/>` +
+      puffs.map(([dx, dy, r]) => `<circle cx="${n(x + dx * s)}" cy="${n(base + dy * s)}" r="${n(r * s)}" fill="${color}"/>`).join('') +
+      `<ellipse cx="${n(x - 4 * s)}" cy="${n(base - 16 * s)}" rx="${n(16 * s)}" ry="${n(6 * s)}" fill="${shade}" opacity="0.5"/>` +
+      (sunlit > 0
+        ? `<g fill="${leaf}" opacity="${n(sunlit * 0.85)}">` +
+          `<circle cx="${n(x + 10 * s)}" cy="${n(base - 40 * s)}" r="${n(7 * s)}"/>` +
+          `<circle cx="${n(x + 19 * s)}" cy="${n(base - 31 * s)}" r="${n(5 * s)}"/>` +
+          `<circle cx="${n(x + 3 * s)}" cy="${n(base - 49 * s)}" r="${n(5 * s)}"/></g>`
+        : '')
+    )
+  }
   const farTrees =
-    round(232, 787, 0.9, treeFar) + round(262, 782, 1.1, treeFar) + poplar(292, 780, 0.9, treeFar) +
-    round(1052, 764, 1, treeFar) + round(1084, 760, 0.8, treeFar) +
-    poplar(1318, 772, 1, treeFar) + poplar(1340, 774, 0.85, treeFar)
-  const nearTrees = round(92, 882, 1.7, treeNear) + round(140, 876, 1.3, treeNear) + round(1512, 880, 1.6, treeNear)
+    tree(226, 788, 0.75, treeFar) + tree(258, 783, 0.95, treeFar) + tree(288, 784, 0.65, treeFar) +
+    tree(1050, 765, 0.85, treeFar) + tree(1082, 761, 0.65, treeFar) +
+    tree(1316, 774, 0.8, treeFar) + tree(1344, 776, 0.6, treeFar)
+  const nearTrees = tree(88, 884, 1.5, treeNear) + tree(140, 878, 1.15, treeNear) + tree(1516, 882, 1.4, treeNear)
 
   // Texture: soft lighter swells across the near hill, like light on a meadow.
   const swell = mixColor(f.hillNear, '#fff8d8', 0.22)
-  const daylight = clamp((0.9 - p) / 0.2)
+  const daylight = daylightAt(p)
   const meadow = daylight <= 0 ? '' :
     `<path d="M0 930 C 260 900 520 915 780 935 S 1250 945 1600 915" fill="none" stroke="${swell}" stroke-width="16" stroke-linecap="round" opacity="${n(0.45 * daylight)}"/>` +
     `<path d="M120 965 C 400 945 700 958 980 972 S 1400 975 1600 958" fill="none" stroke="${swell}" stroke-width="10" stroke-linecap="round" opacity="${n(0.3 * daylight)}"/>`
+
+  const cloudShade = mixColor(f.cloud, f.skyTop, 0.35)
+  const cloudMid = mixColor(f.cloud, cloudShade, 0.5)
+  const cloudBase = mixColor(f.cloud, cloudShade, 0.42)
+
+  // Sun: a disc nearly white at the heart and warm at the rim, a soft halo,
+  // a wide bloom of light and faint rays turning slowly by day.
+  const heart = mixColor(f.sun, '#fffef6', 0.75 * daylight + 0.15)
+  const rays = daylight <= 0 ? '' :
+    `<g transform="translate(${n(f.sunX)} ${n(f.sunY)})" opacity="${n(0.32 * daylight)}"><g class="rays" fill="url(#ray)">` +
+    Array.from({ length: 12 }, (_, i) => `<path d="M0 0 L ${n(f.sunR * 6)} -${n(f.sunR * 0.35)} L ${n(f.sunR * 6)} ${n(f.sunR * 0.35)} Z" transform="rotate(${i * 30 + 8})"/>`).join('') +
+    `</g></g>`
+  const sunMarkup =
+    `<circle cx="${n(f.sunX)}" cy="${n(f.sunY)}" r="${n(f.sunR * 9)}" fill="url(#bloom)" opacity="${n(f.glow)}"/>` +
+    rays +
+    `<circle class="glow" cx="${n(f.sunX)}" cy="${n(f.sunY)}" r="${n(f.sunR * 2.6)}" fill="url(#sunglow)" opacity="${n(f.glow)}"/>` +
+    `<circle cx="${n(f.sunX)}" cy="${n(f.sunY)}" r="${n(f.sunR)}" fill="url(#disc)"/>` +
+    `<circle cx="${n(f.sunX - f.sunR * 0.22)}" cy="${n(f.sunY - f.sunR * 0.22)}" r="${n(f.sunR * 0.55)}" fill="#ffffff" opacity="${n(0.35 * daylight)}"/>`
+
+  // Distant hill, pale and hazy, for depth.
+  const hillDistant = mixColor(f.hillFar, f.skyMid, 0.55)
 
   const starMarkup =
     stars > 0
@@ -170,11 +199,19 @@ export const sceneSvg = (fill: number): string => {
         ).join('')
       : ''
 
+  // Fluffy cumulus: round puffs on a soft flat base, each lit from above and
+  // shaded underneath, with a faint shadow along the bottom.
+  const PUFFS: [number, number, number][] = [
+    // Every puff ends just above the base, so the bottom stays flat.
+    [-100, -20, 24], [-64, -32, 36], [-22, -48, 52], [26, -44, 48], [68, -32, 36], [102, -20, 24], [-40, -30, 34], [46, -30, 34],
+  ]
   const cloud = (x: number, y: number, s: number, cls: string) =>
-    `<g class="${cls}" opacity="${n(f.cloudOpacity)}" fill="${f.cloud}">` +
-    `<ellipse cx="${x}" cy="${y}" rx="${110 * s}" ry="${26 * s}"/>` +
-    `<ellipse cx="${x - 50 * s}" cy="${y - 14 * s}" rx="${60 * s}" ry="${24 * s}"/>` +
-    `<ellipse cx="${x + 36 * s}" cy="${y - 20 * s}" rx="${70 * s}" ry="${30 * s}"/>` +
+    `<g class="${cls}" opacity="${n(f.cloudOpacity)}">` +
+    `<ellipse cx="${x}" cy="${n(y + 6 * s)}" rx="${n(120 * s)}" ry="${n(9 * s)}" fill="${cloudShade}" opacity="0.45"/>` +
+    `<g fill="url(#puff)">` +
+    PUFFS.map(([dx, dy, r]) => `<circle cx="${n(x + dx * s)}" cy="${n(y + dy * s)}" r="${n(r * s)}"/>`).join('') +
+    `</g>` +
+    `<rect x="${n(x - 116 * s)}" y="${n(y - 16 * s)}" width="${n(232 * s)}" height="${n(22 * s)}" rx="${n(11 * s)}" fill="${cloudBase}"/>` +
     `</g>`
 
   return [
@@ -183,6 +220,7 @@ export const sceneSvg = (fill: number): string => {
     `.drift-a { animation: drift 70s ease-in-out infinite alternate; }`,
     `.drift-b { animation: drift 95s ease-in-out infinite alternate-reverse; } .drift-c { animation: drift 120s ease-in-out infinite alternate; animation-delay: -40s; }`,
     `.glow { animation: breathe 12s ease-in-out infinite; }`,
+    `.rays { animation: spin 240s linear infinite; transform-origin: 0 0; } @keyframes spin { to { transform: rotate(360deg); } }`,
     `.star { animation: twinkle 7s ease-in-out infinite; }`,
     `.s1 { animation-delay: -2s; } .s2 { animation-delay: -4s; } .s3 { animation-delay: -5.5s; }`,
     `.alarm { animation: alarm 7s ease-in-out infinite; }`,
@@ -200,10 +238,34 @@ export const sceneSvg = (fill: number): string => {
     `<stop offset="0.85" stop-color="${f.skyBottom}"/>`,
     `</linearGradient>`,
     `<radialGradient id="sunglow">`,
-    `<stop offset="0" stop-color="${f.sun}" stop-opacity="0.9"/>`,
-    `<stop offset="0.35" stop-color="${f.sun}" stop-opacity="0.35"/>`,
+    `<stop offset="0.3" stop-color="${f.sun}" stop-opacity="0.75"/>`,
+    `<stop offset="0.55" stop-color="${f.sun}" stop-opacity="0.28"/>`,
     `<stop offset="1" stop-color="${f.sun}" stop-opacity="0"/>`,
     `</radialGradient>`,
+    `<radialGradient id="bloom">`,
+    `<stop offset="0" stop-color="${mixColor(f.sun, '#fff8e0', 0.5)}" stop-opacity="0.35"/>`,
+    `<stop offset="0.4" stop-color="${mixColor(f.sun, '#fff8e0', 0.5)}" stop-opacity="0.12"/>`,
+    `<stop offset="1" stop-color="${f.sun}" stop-opacity="0"/>`,
+    `</radialGradient>`,
+    `<radialGradient id="disc" cx="0.45" cy="0.42" r="0.6">`,
+    `<stop offset="0" stop-color="${heart}"/>`,
+    `<stop offset="0.6" stop-color="${mixColor(heart, f.sun, 0.6)}"/>`,
+    `<stop offset="1" stop-color="${f.sun}"/>`,
+    `</radialGradient>`,
+    `<linearGradient id="ray" x1="0" y1="0" x2="1" y2="0">`,
+    `<stop offset="0" stop-color="#fffbe6" stop-opacity="0.35"/>`,
+    `<stop offset="1" stop-color="#fffbe6" stop-opacity="0"/>`,
+    `</linearGradient>`,
+    `<linearGradient id="puff" x1="0" y1="0" x2="0" y2="1">`,
+    `<stop offset="0" stop-color="${mixColor(f.cloud, '#ffffff', 0.6)}"/>`,
+    `<stop offset="0.55" stop-color="${f.cloud}"/>`,
+    `<stop offset="1" stop-color="${cloudMid}"/>`,
+    `</linearGradient>`,
+    `<linearGradient id="haze" x1="0" y1="0" x2="0" y2="1">`,
+    `<stop offset="0" stop-color="${f.skyBottom}" stop-opacity="0"/>`,
+    `<stop offset="0.7" stop-color="${f.skyBottom}" stop-opacity="${n(0.55 * daylight)}"/>`,
+    `<stop offset="1" stop-color="${f.skyBottom}" stop-opacity="0"/>`,
+    `</linearGradient>`,
     `<linearGradient id="hillfar" x1="0" y1="0" x2="0" y2="1">`,
     `<stop offset="0" stop-color="${mixColor(f.hillFar, '#fff6d0', 0.18 * (1 - stars))}"/>`,
     `<stop offset="1" stop-color="${mixColor(f.hillFar, '#0e1a12', 0.12)}"/>`,
@@ -225,15 +287,16 @@ export const sceneSvg = (fill: number): string => {
     `<rect width="1600" height="1000" fill="url(#sky)"/>`,
     starMarkup,
     `<!-- sun -->`,
-    `<circle class="glow" cx="${n(f.sunX)}" cy="${n(f.sunY)}" r="${n(f.sunR * 4)}" fill="url(#sunglow)" opacity="${n(f.glow)}"/>`,
-    `<circle cx="${n(f.sunX)}" cy="${n(f.sunY)}" r="${n(f.sunR)}" fill="${f.sun}"/>`,
+    sunMarkup,
     `<!-- clouds -->`,
-    cloud(260, 150, 1, 'drift-a'),
-    cloud(720, 90, 0.7, 'drift-b'),
-    cloud(1000, 250, 0.85, 'drift-a'),
-    cloud(470, 330, 0.6, 'drift-c'),
+    cloud(250, 170, 1.25, 'drift-a'),
+    cloud(760, 110, 0.9, 'drift-b'),
+    cloud(1010, 280, 1.05, 'drift-a'),
+    cloud(480, 360, 0.7, 'drift-c'),
     birdMarkup,
     `<!-- hills -->`,
+    `<path d="M0 770 C 220 720 420 735 640 755 S 1040 705 1260 730 S 1500 745 1600 735 L 1600 1000 L 0 1000 Z" fill="${hillDistant}"/>`,
+    daylight > 0 ? `<rect y="640" width="1600" height="200" fill="url(#haze)"/>` : '',
     `<path d="M0 820 C 160 770 300 760 460 790 S 760 830 920 780 S 1240 740 1400 785 S 1560 800 1600 790 L 1600 1000 L 0 1000 Z" fill="url(#hillfar)"/>`,
     sunlit > 0 ? `<path d="M0 820 C 160 770 300 760 460 790 S 760 830 920 780 S 1240 740 1400 785 S 1560 800 1600 790" fill="none" stroke="#fff6d0" stroke-width="5" opacity="${n(sunlit)}"/>` : '',
     farTrees,
