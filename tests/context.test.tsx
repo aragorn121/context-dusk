@@ -108,7 +108,8 @@ test('crossing 80% warns once, turns to sunset and offers the checkpoint', async
   const gauge = await pane.find({ type: 'Svg' })
   expect(String((gauge?.props as { alt: string }).alt)).toContain('83% full, 57K left before auto-compact')
   expect((await pane.find({ type: 'Text', text: /^Sunset · / }))?.text).toBe('Sunset · time to checkpoint')
-  expect((await pane.find({ type: 'Text', text: /System prompt 30K/ }))?.text).toContain('Every new session starts')
+  expect((await pane.find({ type: 'Text', text: /biggest part/ }))?.text).toBe('System prompt is the biggest part (30K).')
+  expect((await pane.find({ type: 'Button', key: 'overhead' }))?.props).toMatchObject({ label: "Show what's in it" })
   expect((await pane.find({ type: 'Text', text: /No compaction seen/ }))?.text).toBe('No compaction seen this session')
   await pane.unmount()
 

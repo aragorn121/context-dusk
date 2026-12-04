@@ -30,6 +30,8 @@ declare module 'claude-code' {
       reading: Shaped<Reading | null>
       /** The highest warning shown since the context was last below 80%: 0, 80 or 90. */
       warned: number
+      /** Whether the panel lists the overhead's parts. */
+      showOverhead: boolean
     }
   }
 }

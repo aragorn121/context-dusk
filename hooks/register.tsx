@@ -21,6 +21,7 @@ const RESERVE = '#d0463b'
 // version stored, which outlives a reload.
 const reading = atom({ plugin: 'context-dusk', key: 'reading' } as const, null, { shape: 'reading-2' })
 const warned = atom({ plugin: 'context-dusk', key: 'warned' } as const, 0)
+const showOverhead = atom({ plugin: 'context-dusk', key: 'showOverhead' } as const, false)
 
 type Stage = { name: string; mood: string; status: string; color: string; hint: string }
 
@@ -45,6 +46,7 @@ const kk = (t: number) => {
 }
 const share = (t: number, r: Reading) => `${Math.round((t / r.limit) * 100)}%`
 
+const isConnectors = (c: Category) => c.id === 'mcp_tools' || c.id === 'mcp_instructions'
 const isConversation = (c: Category) => c.id === 'messages' || (c.id === undefined && c.name === 'Messages')
 
 // Splits what's used into the conversation, which grows as you work, and the
@@ -390,6 +392,9 @@ export const register: Register = on => {
         </Text>
       )
       const isAction = fill >= 0.8
+      const isOpen = await read($, showOverhead)
+      // Worth a line only when one part dominates: something to act on.
+      const biggest = parts[0] !== undefined && parts[0].tokens >= 20_000 ? parts[0] : undefined
 
       return (
         <Box flexDirection="column" justifyContent="space-between" height="100%" paddingX={1} gap={2}>
@@ -411,11 +416,40 @@ export const register: Register = on => {
             <Box flexDirection="column" gap={1}>
               {heading("What's in it")}
               {line('●', stage.color, 'Conversation', 'grows', conversation, true)}
-              {parts.length > 0 && line('●', OVERHEAD, 'Overhead', 'fixed', overhead)}
               {parts.length > 0 && (
-                <Text size="caption" dimColor>
-                  {parts.map(c => `${c.name} ${kk(c.tokens)}`).join(' · ')}. Every new session starts with this.
-                </Text>
+                <Box flexDirection="column">
+                  {line('●', OVERHEAD, 'Overhead', 'fixed', overhead)}
+                  {biggest !== undefined && (
+                    <Box paddingLeft={2}>
+                      <Text size="caption" dimColor>
+                        {biggest.name} {biggest.name.endsWith('s') ? 'are' : 'is'} the biggest part ({kk(biggest.tokens)}).
+                        {isConnectors(biggest) ? ' Turning off unused connectors shrinks every session.' : ''}
+                      </Text>
+                    </Box>
+                  )}
+                  {isOpen && (
+                    <Box flexDirection="column" paddingLeft={2} paddingTop={1} gap={1}>
+                      {parts.map(c => (
+                        <Box flexDirection="row" justifyContent="space-between">
+                          <Text size="footnote" dimColor>
+                            {c.name}
+                          </Text>
+                          <Text size="footnote" tabular dimColor>
+                            {kk(c.tokens)}
+                          </Text>
+                        </Box>
+                      ))}
+                    </Box>
+                  )}
+                  <Box paddingLeft={1}>
+                    <Button
+                      key="overhead"
+                      label={isOpen ? 'Hide the parts' : "Show what's in it"}
+                      dimColor
+                      onPress={() => update($, showOverhead, v => !v)}
+                    />
+                  </Box>
+                </Box>
               )}
               {line('○', stage.color, 'Room left', '', roomLeft(r))}
               {line('▨', RESERVE, 'Reserve', 'auto-compact', reserve(r))}
