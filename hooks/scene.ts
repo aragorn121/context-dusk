@@ -7,6 +7,8 @@ type Frame = {
   at: number
   skyTop: string
   skyMid: string
+  /** A pale warm band between the blue and the horizon, so they never mix to grey. */
+  skyWarm: string
   skyBottom: string
   sunX: number
   sunY: number
@@ -22,39 +24,39 @@ type Frame = {
 const FRAMES: Frame[] = [
   {
     at: 0,
-    skyTop: '#4ea4e3', skyMid: '#9fd2f2', skyBottom: '#fff0c4',
+    skyTop: '#4ea4e3', skyMid: '#9fd2f2', skyWarm: '#eaf6f4', skyBottom: '#fff0c4',
     sunX: 1330, sunY: 190, sunR: 60, sun: '#fff3a8', glow: 0.8,
     hillFar: '#97cc84', hillNear: '#62ab62', cloud: '#ffffff', cloudOpacity: 0.95,
   },
   {
     at: 0.5,
-    skyTop: '#3d96da', skyMid: '#a6d5ee', skyBottom: '#ffe09a',
-    sunX: 1260, sunY: 440, sunR: 63, sun: '#ffd85a', glow: 0.8,
-    hillFar: '#b2cf6e', hillNear: '#7cb054', cloud: '#fffaf0', cloudOpacity: 0.92,
+    skyTop: '#3f95d8', skyMid: '#97cbec', skyWarm: '#fdf3dc', skyBottom: '#ffdc94',
+    sunX: 1265, sunY: 430, sunR: 64, sun: '#ffd85a', glow: 0.85,
+    hillFar: '#a9d378', hillNear: '#74b356', cloud: '#fff8ea', cloudOpacity: 0.93,
   },
   {
     at: 0.74,
-    skyTop: '#5291d2', skyMid: '#f5d6a0', skyBottom: '#ffb85e',
-    sunX: 1220, sunY: 610, sunR: 66, sun: '#ffb340', glow: 0.8,
-    hillFar: '#c9b763', hillNear: '#94a148', cloud: '#ffe2bc', cloudOpacity: 0.88,
+    skyTop: '#4a8fd0', skyMid: '#a3cbe6', skyWarm: '#ffe6bf', skyBottom: '#ffb868',
+    sunX: 1230, sunY: 590, sunR: 70, sun: '#ffb340', glow: 0.9,
+    hillFar: '#bccb5e', hillNear: '#8eae48', cloud: '#ffe7c4', cloudOpacity: 0.9,
   },
   {
     at: 0.8,
-    skyTop: '#5556a6', skyMid: '#f2855a', skyBottom: '#ffb257',
-    sunX: 1190, sunY: 735, sunR: 74, sun: '#ff7434', glow: 0.9,
-    hillFar: '#704566', hillNear: '#44304f', cloud: '#f89c74', cloudOpacity: 0.8,
+    skyTop: '#3c3f8f', skyMid: '#b65f7e', skyWarm: '#ff9a5c', skyBottom: '#ffc172',
+    sunX: 1200, sunY: 690, sunR: 86, sun: '#ff6a2a', glow: 1,
+    hillFar: '#5a3a5c', hillNear: '#2e2238', cloud: '#f7a48a', cloudOpacity: 0.8,
   },
   {
     at: 0.9,
-    skyTop: '#1b2049', skyMid: '#3b2f5e', skyBottom: '#b4473f',
-    sunX: 1160, sunY: 860, sunR: 72, sun: '#c4452f', glow: 0.3,
-    hillFar: '#2b2340', hillNear: '#1b1629', cloud: '#4a3a62', cloudOpacity: 0.45,
+    skyTop: '#161b44', skyMid: '#35295a', skyWarm: '#7a3150', skyBottom: '#c0473a',
+    sunX: 1180, sunY: 800, sunR: 84, sun: '#c4452f', glow: 0.35,
+    hillFar: '#271f3c', hillNear: '#171326', cloud: '#3e3258', cloudOpacity: 0.2,
   },
   {
     at: 1,
-    skyTop: '#0a0e26', skyMid: '#1b1a3e', skyBottom: '#7a2a35',
-    sunX: 1150, sunY: 980, sunR: 72, sun: '#a5352a', glow: 0.12,
-    hillFar: '#1d1830', hillNear: '#120f1e', cloud: '#2c2546', cloudOpacity: 0.35,
+    skyTop: '#0a0e26', skyMid: '#1b1a3e', skyWarm: '#3a1e3e', skyBottom: '#7a2a35',
+    sunX: 1170, sunY: 900, sunR: 84, sun: '#a5352a', glow: 0.12,
+    hillFar: '#1d1830', hillNear: '#120f1e', cloud: '#2c2546', cloudOpacity: 0.1,
   },
 ]
 
@@ -85,6 +87,7 @@ export const frameAt = (fill: number): Frame => {
     at: p,
     skyTop: mixColor(a.skyTop, b.skyTop, t),
     skyMid: mixColor(a.skyMid, b.skyMid, t),
+    skyWarm: mixColor(a.skyWarm, b.skyWarm, t),
     skyBottom: mixColor(a.skyBottom, b.skyBottom, t),
     sunX: mix(a.sunX, b.sunX, t),
     sunY: mix(a.sunY, b.sunY, t),
@@ -137,11 +140,13 @@ const RAYS: [number, number, number, number][] = (() => {
 // Full daylight until 0.7, gone by 0.9.
 const daylightAt = (p: number) => clamp((0.9 - p) / 0.2)
 
+const FAR_HILL = 'M0 820 C 160 770 300 760 460 790 S 760 830 920 780 S 1240 740 1400 785 S 1560 800 1600 790 L 1600 1000 L 0 1000 Z'
+
 export const sceneSvg = (fill: number): string => {
   const f = frameAt(fill)
   const p = clamp(fill, 0, 1.2)
   const stars = clamp((p - 0.87) / 0.1)
-  const warmVeil = p >= 0.8 && p < 0.9 ? 0.14 : 0
+  const warmVeil = p >= 0.8 && p < 0.9 ? 0.05 : 0
   const urgent = p >= 0.9
   // Daylight touches: birds and a sunlit rim on the hills, fading out by sunset.
   const sunlit = clamp((0.78 - p) / 0.2) * 0.55
@@ -182,15 +187,19 @@ export const sceneSvg = (fill: number): string => {
     tree(1316, 774, 0.8, treeFar) + tree(1344, 776, 0.6, treeFar)
   const nearTrees = tree(88, 884, 1.5, treeNear) + tree(140, 878, 1.15, treeNear) + tree(1516, 882, 1.4, treeNear)
 
-  // Texture: soft lighter swells across the near hill, like light on a meadow.
-  const swell = mixColor(f.hillNear, '#fff8d8', 0.22)
+  // Light on the land: a warm wash spreading from the sun's side by day, so
+  // the hills are shaped by light rather than outlined.
   const daylight = daylightAt(p)
-  const meadow = daylight <= 0 ? '' :
-    `<path d="M0 930 C 260 900 520 915 780 935 S 1250 945 1600 915" fill="none" stroke="${swell}" stroke-width="16" stroke-linecap="round" opacity="${n(0.45 * daylight)}"/>` +
-    `<path d="M120 965 C 400 945 700 958 980 972 S 1400 975 1600 958" fill="none" stroke="${swell}" stroke-width="10" stroke-linecap="round" opacity="${n(0.3 * daylight)}"/>`
+  // Gone by sunset, so the hills turn to silhouettes against the glow.
+  const landLight = clamp((0.8 - p) / 0.12)
+  const hillLight = landLight <= 0 ? '' :
+    `<path d="${FAR_HILL}" fill="url(#hilllight)" opacity="${n(0.5 * landLight)}"/>`
 
   const cloudShade = mixColor(f.cloud, f.skyTop, 0.35)
   const cloudMid = mixColor(f.cloud, cloudShade, 0.5)
+  // Gold on the tops from mid-afternoon, as the light lowers.
+  const golden = clamp((p - 0.45) / 0.3) * daylight
+  const cloudTop = mixColor(mixColor(f.cloud, '#ffffff', 0.6), '#ffd27a', 0.35 * golden)
 
   // Sun: a disc nearly white at the heart and warm at the rim, a soft halo,
   // a wide bloom of light and faint rays turning slowly by day.
@@ -209,6 +218,13 @@ export const sceneSvg = (fill: number): string => {
 
   // Distant hill, pale and hazy, for depth.
   const hillDistant = mixColor(f.hillFar, f.skyMid, 0.55)
+
+  // A thin crescent moon rising with the stars.
+  const moon = stars <= 0 ? '' :
+    `<g opacity="${n(stars)}">` +
+    `<circle cx="300" cy="170" r="110" fill="url(#moonglow)"/>` +
+    `<mask id="crescent"><rect width="1600" height="1000" fill="#000"/><circle cx="300" cy="170" r="34" fill="#fff"/><circle cx="316" cy="160" r="30" fill="#000"/></mask>` +
+    `<rect width="1600" height="1000" fill="#f6efd6" mask="url(#crescent)"/></g>`
 
   const starMarkup =
     stars > 0
@@ -229,7 +245,7 @@ export const sceneSvg = (fill: number): string => {
   const cloud = (x: number, y: number, s: number, cls: string, id: string) =>
     `<g class="${cls}" opacity="${n(f.cloudOpacity)}">` +
     `<linearGradient id="${id}g" gradientUnits="userSpaceOnUse" x1="0" y1="${n(y - 100 * s)}" x2="0" y2="${n(y + 6 * s)}">` +
-    `<stop offset="0" stop-color="${mixColor(f.cloud, '#ffffff', 0.6)}"/><stop offset="0.6" stop-color="${f.cloud}"/><stop offset="1" stop-color="${cloudMid}"/>` +
+    `<stop offset="0" stop-color="${cloudTop}"/><stop offset="0.6" stop-color="${f.cloud}"/><stop offset="1" stop-color="${cloudMid}"/>` +
     `</linearGradient>` +
     `<clipPath id="${id}"><rect x="${n(x - 140 * s)}" y="${n(y - 120 * s)}" width="${n(280 * s)}" height="${n(126 * s)}" rx="${n(6 * s)}"/></clipPath>` +
     `<ellipse cx="${x}" cy="${n(y + 9 * s)}" rx="${n(105 * s)}" ry="${n(5 * s)}" fill="${cloudShade}" opacity="0.25"/>` +
@@ -260,8 +276,9 @@ export const sceneSvg = (fill: number): string => {
     `<defs>`,
     `<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">`,
     `<stop offset="0" stop-color="${f.skyTop}"/>`,
-    `<stop offset="0.6" stop-color="${f.skyMid}"/>`,
-    `<stop offset="0.85" stop-color="${f.skyBottom}"/>`,
+    `<stop offset="0.5" stop-color="${f.skyMid}"/>`,
+    `<stop offset="0.68" stop-color="${f.skyWarm}"/>`,
+    `<stop offset="0.8" stop-color="${f.skyBottom}"/>`,
     `</linearGradient>`,
     `<radialGradient id="sunglow">`,
     `<stop offset="0.3" stop-color="${f.sun}" stop-opacity="0.75"/>`,
@@ -288,13 +305,22 @@ export const sceneSvg = (fill: number): string => {
     `<stop offset="1" stop-color="${f.skyBottom}" stop-opacity="0"/>`,
     `</linearGradient>`,
     `<linearGradient id="hillfar" x1="0" y1="0" x2="0" y2="1">`,
-    `<stop offset="0" stop-color="${mixColor(f.hillFar, '#fff6d0', 0.18 * (1 - stars))}"/>`,
+    `<stop offset="0" stop-color="${mixColor(f.hillFar, '#fff6d0', 0.18 * daylight)}"/>`,
     `<stop offset="1" stop-color="${mixColor(f.hillFar, '#0e1a12', 0.12)}"/>`,
     `</linearGradient>`,
     `<linearGradient id="hillnear" x1="0" y1="0" x2="0" y2="1">`,
-    `<stop offset="0" stop-color="${mixColor(f.hillNear, '#fff6d0', 0.12 * (1 - stars))}"/>`,
+    `<stop offset="0" stop-color="${mixColor(f.hillNear, '#fff6d0', 0.12 * daylight)}"/>`,
     `<stop offset="1" stop-color="${mixColor(f.hillNear, '#0e1a12', 0.18)}"/>`,
     `</linearGradient>`,
+    `<radialGradient id="hilllight" gradientUnits="userSpaceOnUse" cx="${n(f.sunX)}" cy="760" r="1100">`,
+    `<stop offset="0" stop-color="#fff4cf" stop-opacity="0.55"/>`,
+    `<stop offset="0.5" stop-color="#fff4cf" stop-opacity="0.12"/>`,
+    `<stop offset="1" stop-color="#0e1a12" stop-opacity="0.12"/>`,
+    `</radialGradient>`,
+    `<radialGradient id="moonglow">`,
+    `<stop offset="0" stop-color="#f6efd6" stop-opacity="0.22"/>`,
+    `<stop offset="1" stop-color="#f6efd6" stop-opacity="0"/>`,
+    `</radialGradient>`,
     `<radialGradient id="edge" cx="0.5" cy="0.45" r="0.75">`,
     `<stop offset="0.55" stop-color="#b23a3a" stop-opacity="0"/>`,
     `<stop offset="1" stop-color="#b23a3a" stop-opacity="0.55"/>`,
@@ -307,6 +333,7 @@ export const sceneSvg = (fill: number): string => {
     `<!-- sky -->`,
     `<rect width="1600" height="1000" fill="url(#sky)"/>`,
     starMarkup,
+    moon,
     `<!-- sun -->`,
     sunMarkup,
     `<!-- clouds -->`,
@@ -318,11 +345,10 @@ export const sceneSvg = (fill: number): string => {
     `<!-- hills -->`,
     `<path d="M0 770 C 220 720 420 735 640 755 S 1040 705 1260 730 S 1500 745 1600 735 L 1600 1000 L 0 1000 Z" fill="${hillDistant}"/>`,
     daylight > 0 ? `<rect y="640" width="1600" height="200" fill="url(#haze)"/>` : '',
-    `<path d="M0 820 C 160 770 300 760 460 790 S 760 830 920 780 S 1240 740 1400 785 S 1560 800 1600 790 L 1600 1000 L 0 1000 Z" fill="url(#hillfar)"/>`,
-    sunlit > 0 ? `<path d="M0 820 C 160 770 300 760 460 790 S 760 830 920 780 S 1240 740 1400 785 S 1560 800 1600 790" fill="none" stroke="#fff6d0" stroke-width="5" opacity="${n(sunlit)}"/>` : '',
+    `<path d="${FAR_HILL}" fill="url(#hillfar)"/>`,
     farTrees,
     `<path d="M0 890 C 200 850 380 860 560 885 S 900 920 1080 880 S 1400 850 1600 875 L 1600 1000 L 0 1000 Z" fill="url(#hillnear)"/>`,
-    meadow,
+    hillLight,
     nearTrees,
     `<!-- mood -->`,
     warmVeil > 0 ? `<rect width="1600" height="1000" fill="url(#warm)" opacity="${n(warmVeil)}"/>` : '',
