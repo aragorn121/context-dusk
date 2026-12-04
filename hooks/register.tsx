@@ -474,18 +474,18 @@ export const register: Register = on => {
             <Box flexDirection="column" gap={1}>
               {heading("What's in it")}
               <Box flexDirection="column">
-                {line('●', stage.color, 'Conversation', 'grows', conversation, true)}
+                {line('●', stage.color, 'Conversation', 'this session', conversation, true)}
                 {growing.length > 0 && (
                   <Box paddingLeft={2}>
                     <Text size="caption" dimColor>
-                      Growing it: {growing.map(c => `${c.name} ${kk(c.tokens)}`).join(' · ')}
+                      Biggest: {growing.map(c => `${c.name} ${kk(c.tokens)}`).join(' · ')}
                     </Text>
                   </Box>
                 )}
               </Box>
               {parts.length > 0 && (
                 <Box flexDirection="column">
-                  {line('●', OVERHEAD, 'Overhead', 'fixed', overhead)}
+                  {line('●', OVERHEAD, 'Overhead', 'every session', overhead)}
                   {isOpen && (
                     <Box flexDirection="column" paddingLeft={2} paddingTop={1} gap={1}>
                       {parts.map(c => (
@@ -500,7 +500,7 @@ export const register: Register = on => {
                       ))}
                     </Box>
                   )}
-                  <Box paddingLeft={1}>
+                  <Box paddingLeft={1} paddingTop={isOpen ? 1 : 0}>
                     <Button
                       key="overhead"
                       label={isOpen ? 'Hide the parts' : "Show what's in it"}
