@@ -115,6 +115,25 @@ const STARS: [number, number, number][] = (() => {
 })()
 
 const n = (x: number) => x.toFixed(1)
+
+// Sun rays at uneven angles, lengths and widths, each shimmering on its own
+// beat: light through haze, not spokes. Fixed, so redraws don't reshuffle them.
+const RAYS: [number, number, number, number][] = (() => {
+  const out: [number, number, number, number][] = []
+  let seed = 31
+  const rand = () => {
+    seed = (seed * 9301 + 49297) % 233280
+
+    return seed / 233280
+  }
+  let angle = rand() * 20
+  while (angle < 360) {
+    out.push([Math.round(angle), 3.6 + rand() * 3.8, 0.12 + rand() * 0.34, Math.floor(rand() * 4)])
+    angle += 17 + rand() * 26
+  }
+
+  return out
+})()
 // Full daylight until 0.7, gone by 0.9.
 const daylightAt = (p: number) => clamp((0.9 - p) / 0.2)
 
@@ -172,21 +191,21 @@ export const sceneSvg = (fill: number): string => {
 
   const cloudShade = mixColor(f.cloud, f.skyTop, 0.35)
   const cloudMid = mixColor(f.cloud, cloudShade, 0.5)
-  const cloudBase = mixColor(f.cloud, cloudShade, 0.42)
 
   // Sun: a disc nearly white at the heart and warm at the rim, a soft halo,
   // a wide bloom of light and faint rays turning slowly by day.
   const heart = mixColor(f.sun, '#fffef6', 0.75 * daylight + 0.15)
   const rays = daylight <= 0 ? '' :
     `<g transform="translate(${n(f.sunX)} ${n(f.sunY)})" opacity="${n(0.32 * daylight)}"><g class="rays" fill="url(#ray)">` +
-    Array.from({ length: 12 }, (_, i) => `<path d="M0 0 L ${n(f.sunR * 6)} -${n(f.sunR * 0.35)} L ${n(f.sunR * 6)} ${n(f.sunR * 0.35)} Z" transform="rotate(${i * 30 + 8})"/>`).join('') +
+    RAYS.map(([angle, length, width, phase]) =>
+      `<path class="ray q${phase}" d="M0 0 L ${n(f.sunR * length)} -${n(f.sunR * width)} L ${n(f.sunR * length)} ${n(f.sunR * width)} Z" transform="rotate(${angle})"/>`,
+    ).join('') +
     `</g></g>`
   const sunMarkup =
     `<circle cx="${n(f.sunX)}" cy="${n(f.sunY)}" r="${n(f.sunR * 9)}" fill="url(#bloom)" opacity="${n(f.glow)}"/>` +
     rays +
     `<circle class="glow" cx="${n(f.sunX)}" cy="${n(f.sunY)}" r="${n(f.sunR * 2.6)}" fill="url(#sunglow)" opacity="${n(f.glow)}"/>` +
-    `<circle cx="${n(f.sunX)}" cy="${n(f.sunY)}" r="${n(f.sunR)}" fill="url(#disc)"/>` +
-    `<circle cx="${n(f.sunX - f.sunR * 0.22)}" cy="${n(f.sunY - f.sunR * 0.22)}" r="${n(f.sunR * 0.55)}" fill="#ffffff" opacity="${n(0.35 * daylight)}"/>`
+    `<circle cx="${n(f.sunX)}" cy="${n(f.sunY)}" r="${n(f.sunR)}" fill="url(#disc)"/>`
 
   // Distant hill, pale and hazy, for depth.
   const hillDistant = mixColor(f.hillFar, f.skyMid, 0.55)
@@ -202,16 +221,21 @@ export const sceneSvg = (fill: number): string => {
   // Fluffy cumulus: round puffs on a soft flat base, each lit from above and
   // shaded underneath, with a faint shadow along the bottom.
   const PUFFS: [number, number, number][] = [
-    // Every puff ends just above the base, so the bottom stays flat.
-    [-100, -20, 24], [-64, -32, 36], [-22, -48, 52], [26, -44, 48], [68, -32, 36], [102, -20, 24], [-40, -30, 34], [46, -30, 34],
+    // The lower puffs run past the base and are trimmed there, so the bottom
+    // is flat with no seam.
+    [-100, -20, 24], [-64, -32, 36], [-22, -48, 52], [26, -44, 48], [68, -32, 36], [102, -20, 24],
+    [-70, 0, 30], [-20, 2, 36], [30, 2, 36], [80, 0, 28],
   ]
-  const cloud = (x: number, y: number, s: number, cls: string) =>
+  const cloud = (x: number, y: number, s: number, cls: string, id: string) =>
     `<g class="${cls}" opacity="${n(f.cloudOpacity)}">` +
-    `<ellipse cx="${x}" cy="${n(y + 6 * s)}" rx="${n(120 * s)}" ry="${n(9 * s)}" fill="${cloudShade}" opacity="0.45"/>` +
-    `<g fill="url(#puff)">` +
+    `<linearGradient id="${id}g" gradientUnits="userSpaceOnUse" x1="0" y1="${n(y - 100 * s)}" x2="0" y2="${n(y + 6 * s)}">` +
+    `<stop offset="0" stop-color="${mixColor(f.cloud, '#ffffff', 0.6)}"/><stop offset="0.6" stop-color="${f.cloud}"/><stop offset="1" stop-color="${cloudMid}"/>` +
+    `</linearGradient>` +
+    `<clipPath id="${id}"><rect x="${n(x - 140 * s)}" y="${n(y - 120 * s)}" width="${n(280 * s)}" height="${n(126 * s)}" rx="${n(6 * s)}"/></clipPath>` +
+    `<ellipse cx="${x}" cy="${n(y + 9 * s)}" rx="${n(105 * s)}" ry="${n(5 * s)}" fill="${cloudShade}" opacity="0.25"/>` +
+    `<g fill="url(#${id}g)" clip-path="url(#${id})">` +
     PUFFS.map(([dx, dy, r]) => `<circle cx="${n(x + dx * s)}" cy="${n(y + dy * s)}" r="${n(r * s)}"/>`).join('') +
     `</g>` +
-    `<rect x="${n(x - 116 * s)}" y="${n(y - 16 * s)}" width="${n(232 * s)}" height="${n(22 * s)}" rx="${n(11 * s)}" fill="${cloudBase}"/>` +
     `</g>`
 
   return [
@@ -220,7 +244,9 @@ export const sceneSvg = (fill: number): string => {
     `.drift-a { animation: drift 70s ease-in-out infinite alternate; }`,
     `.drift-b { animation: drift 95s ease-in-out infinite alternate-reverse; } .drift-c { animation: drift 120s ease-in-out infinite alternate; animation-delay: -40s; }`,
     `.glow { animation: breathe 12s ease-in-out infinite; }`,
-    `.rays { animation: spin 240s linear infinite; transform-origin: 0 0; } @keyframes spin { to { transform: rotate(360deg); } }`,
+    `.rays { animation: sway 60s ease-in-out infinite alternate; transform-origin: 0 0; } @keyframes sway { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }`,
+    `.ray { animation: shimmer 9s ease-in-out infinite; } .q1 { animation-duration: 11s; animation-delay: -3s; } .q2 { animation-duration: 13s; animation-delay: -7s; } .q3 { animation-duration: 8s; animation-delay: -5s; }`,
+    `@keyframes shimmer { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }`,
     `.star { animation: twinkle 7s ease-in-out infinite; }`,
     `.s1 { animation-delay: -2s; } .s2 { animation-delay: -4s; } .s3 { animation-delay: -5.5s; }`,
     `.alarm { animation: alarm 7s ease-in-out infinite; }`,
@@ -256,11 +282,6 @@ export const sceneSvg = (fill: number): string => {
     `<stop offset="0" stop-color="#fffbe6" stop-opacity="0.35"/>`,
     `<stop offset="1" stop-color="#fffbe6" stop-opacity="0"/>`,
     `</linearGradient>`,
-    `<linearGradient id="puff" x1="0" y1="0" x2="0" y2="1">`,
-    `<stop offset="0" stop-color="${mixColor(f.cloud, '#ffffff', 0.6)}"/>`,
-    `<stop offset="0.55" stop-color="${f.cloud}"/>`,
-    `<stop offset="1" stop-color="${cloudMid}"/>`,
-    `</linearGradient>`,
     `<linearGradient id="haze" x1="0" y1="0" x2="0" y2="1">`,
     `<stop offset="0" stop-color="${f.skyBottom}" stop-opacity="0"/>`,
     `<stop offset="0.7" stop-color="${f.skyBottom}" stop-opacity="${n(0.55 * daylight)}"/>`,
@@ -289,10 +310,10 @@ export const sceneSvg = (fill: number): string => {
     `<!-- sun -->`,
     sunMarkup,
     `<!-- clouds -->`,
-    cloud(250, 170, 1.25, 'drift-a'),
-    cloud(760, 110, 0.9, 'drift-b'),
-    cloud(1010, 280, 1.05, 'drift-a'),
-    cloud(480, 360, 0.7, 'drift-c'),
+    cloud(250, 170, 1.25, 'drift-a', 'c1'),
+    cloud(760, 110, 0.9, 'drift-b', 'c2'),
+    cloud(1010, 280, 1.05, 'drift-a', 'c3'),
+    cloud(480, 360, 0.7, 'drift-c', 'c4'),
     birdMarkup,
     `<!-- hills -->`,
     `<path d="M0 770 C 220 720 420 735 640 755 S 1040 705 1260 730 S 1500 745 1600 735 L 1600 1000 L 0 1000 Z" fill="${hillDistant}"/>`,
