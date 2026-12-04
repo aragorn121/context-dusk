@@ -11,10 +11,13 @@ const SCENE = 'dusk'
 // clear behind the panels; the blur keeps the words readable over it.
 const GLASS = { blur: 22, opacity: 0.42 }
 const FALLBACK_LIMIT = 400_000
+// The fixed overhead in the bar and breakdown: neutral, so only the part you
+// control carries the stage colour.
+const OVERHEAD = '#8b93a1'
 
 // Change the tag when Reading's fields change: it declines what an earlier
 // version stored, which outlives a reload.
-const reading = atom({ plugin: 'context-dusk', key: 'reading' } as const, null, { shape: 'reading-1' })
+const reading = atom({ plugin: 'context-dusk', key: 'reading' } as const, null, { shape: 'reading-2' })
 const warned = atom({ plugin: 'context-dusk', key: 'warned' } as const, 0)
 
 type Stage = { name: string; mood: string; color: string; hint: string }
@@ -32,6 +35,38 @@ export const stageOf = (fill: number): Stage =>
 export const isOurs = (plugin: string) => plugin === PLUGIN || plugin.startsWith(`${PLUGIN}@`)
 
 const k = (t: number) => `${Math.round(t / 1000)}K`
+// One decimal, as the app's own context view shows it: 113.8K, 400K.
+const kk = (t: number) => {
+  const s = (t / 1000).toFixed(1)
+
+  return `${s.endsWith('.0') ? s.slice(0, -2) : s}K`
+}
+const share = (t: number, r: Reading) => `${Math.round((t / r.limit) * 100)}%`
+
+const isConversation = (c: Category) => c.id === 'messages' || (c.id === undefined && c.name === 'Messages')
+
+// Splits what's used into the conversation, which grows as you work, and the
+// fixed overhead every session starts with.
+export const split = (r: Reading) => {
+  if (r.categories.length === 0) return { conversation: r.tokens, overhead: 0, parts: [] as Category[] }
+  const conversation = r.categories.filter(isConversation).reduce((a, c) => a + c.tokens, 0)
+  const parts = r.categories.filter(c => !isConversation(c))
+
+  return { conversation, overhead: parts.reduce((a, c) => a + c.tokens, 0), parts }
+}
+
+const compactPoint = (r: Reading) => r.compactAt ?? r.limit
+const roomLeft = (r: Reading) => Math.max(0, compactPoint(r) - r.tokens)
+const reserve = (r: Reading) => r.buffer ?? Math.max(0, r.limit - compactPoint(r))
+
+const ago = (ms: number) => {
+  const min = Math.floor(ms / 60_000)
+  if (min < 1) return 'just now'
+  if (min < 60) return `${min} min ago`
+  const h = Math.floor(min / 60)
+
+  return h < 24 ? `${h} h ago` : `${Math.floor(h / 24)} days ago`
+}
 const pct = (r: Reading) => Math.round((r.tokens / r.limit) * 100)
 const fillOf = (r: Reading | null) => (r === null ? 0 : r.tokens / r.limit)
 
@@ -45,13 +80,18 @@ const growth = (history: number[]) => {
   return deltas
 }
 
+// Leans on the busier recent turns (the upper quartile, or the mean if
+// higher), since turns that read files or call tools grow far faster than
+// chat. Needs two turns of growth before it guesses.
 export const turnsLeft = (r: Reading): { turns: number; perTurn: number } | null => {
-  const recent = growth(r.history).slice(-5)
-  if (recent.length === 0) return null
-  const perTurn = recent.reduce((a, b) => a + b, 0) / recent.length
-  const room = Math.max(0, (r.compactAt ?? r.limit) - r.tokens)
+  const recent = growth(r.history).slice(-8)
+  if (recent.length < 2) return null
+  const sorted = [...recent].sort((a, b) => a - b)
+  const upper = sorted[Math.ceil(sorted.length * 0.75) - 1]
+  const mean = recent.reduce((a, b) => a + b, 0) / recent.length
+  const perTurn = Math.max(upper, mean)
 
-  return { turns: Math.max(0, Math.floor(room / perTurn)), perTurn }
+  return { turns: Math.max(0, Math.floor(roomLeft(r) / perTurn)), perTurn }
 }
 
 const dots = (fill: number, count = 10) => {
@@ -60,15 +100,19 @@ const dots = (fill: number, count = 10) => {
   return '●'.repeat(on) + '○'.repeat(count - on)
 }
 
-// A text gauge with a tick at 80%: filled, empty, and the warning mark.
-const meter = (fill: number, width: number) => {
-  const w = Math.max(10, Math.min(48, width))
-  const on = Math.min(w, Math.round(Math.max(0, fill) * w))
-  const mark = Math.round(0.8 * w)
-  let out = ''
-  for (let i = 0; i < w; i++) out += i === mark && i >= on ? '┃' : i < on ? '█' : '░'
+// The bar's cells, left to right: conversation, overhead, room left (with a
+// tick at 80%), and the compaction reserve at the end.
+export const barCells = (r: Reading, width: number) => {
+  const w = Math.max(12, Math.min(40, width))
+  const cells = (t: number) => Math.round((Math.max(0, t) / r.limit) * w)
+  const { conversation, overhead } = split(r)
+  const conv = Math.min(w, cells(conversation))
+  const over = Math.min(w - conv, cells(overhead))
+  const buf = Math.min(w - conv - over, cells(reserve(r)))
+  const room = w - conv - over - buf
+  const tick = Math.round(0.8 * w) - conv - over
 
-  return out
+  return { conv, over, buf, room, tick: tick >= 0 && tick < room ? tick : -1 }
 }
 
 const SPARK = '▁▂▃▄▅▆▇█'
@@ -108,7 +152,7 @@ const measure = async ($: EngineInterface, deep: boolean, isTurnEnd: boolean) =>
     const categories: Category[] = b
       ? b.categories
           .filter(c => c.kind === 'used' && c.tokens > 0)
-          .map(c => ({ name: c.name, tokens: c.tokens }))
+          .map(c => (c.id === undefined ? { name: c.name, tokens: c.tokens } : { id: c.id, name: c.name, tokens: c.tokens }))
           .sort((x, y) => y.tokens - x.tokens)
       : (prev?.categories ?? [])
     const history = isTurnEnd ? [...(prev?.history ?? []), tokens].slice(-12) : (prev?.history ?? [])
@@ -119,6 +163,8 @@ const measure = async ($: EngineInterface, deep: boolean, isTurnEnd: boolean) =>
       history,
       categories,
       compactions: prev?.compactions ?? 0,
+      buffer: b ? b.categories.filter(c => c.kind === 'buffer').reduce((a, c) => a + c.tokens, 0) : prev?.buffer,
+      lastCompactAt: prev?.lastCompactAt,
     }
 
     return next
@@ -186,7 +232,10 @@ export const register: Register = on => {
   on('session.compact', async ($, e, next) => {
     const result = await next(e)
     if (e.trigger === 'precompute') return result
-    await update($, reading, prev => (prev === null ? prev : { ...prev, history: [], compactions: prev.compactions + 1 }))
+    const at = await $.clock.now()
+    await update($, reading, prev =>
+      prev === null ? prev : { ...prev, history: [], compactions: prev.compactions + 1, lastCompactAt: at },
+    )
     await refresh($, true)
 
     return result
@@ -248,7 +297,7 @@ export const register: Register = on => {
   // The panel.
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text, Button } = $.ui.resolve(e)
-    const width = (e.props.bodyColumns ?? 40) - 2
+    const columns = e.props.bodyColumns ?? 40
     const r = await read($, reading)
 
     if (r === null) {
@@ -261,7 +310,22 @@ export const register: Register = on => {
 
     const fill = fillOf(r)
     const stage = stageOf(fill)
-    const left = turnsLeft(r)
+
+    const bar = (width: number) => {
+      const c = barCells(r, width)
+      const room = c.tick < 0 ? ['░'.repeat(c.room)] : ['░'.repeat(c.tick), '│', '░'.repeat(c.room - c.tick - 1)]
+
+      return (
+        <Text mono wrap="truncate">
+          <Text color={stage.color}>{'█'.repeat(c.conv)}</Text>
+          <Text color={OVERHEAD}>{'█'.repeat(c.over)}</Text>
+          <Text dimColor>{room[0]}</Text>
+          {room.length > 1 && <Text color={stage.color}>{room[1]}</Text>}
+          {room.length > 1 && <Text dimColor>{room[2]}</Text>}
+          <Text dimColor>{'▒'.repeat(c.buf)}</Text>
+        </Text>
+      )
+    }
 
     if (e.props.placement === 'widget') {
       return (
@@ -269,62 +333,80 @@ export const register: Register = on => {
           <Text weight="semibold" color={stage.color} tabular>
             {pct(r)}% · {stage.name}
           </Text>
-          <Text color={stage.color}>{meter(fill, Math.min(width, 24))}</Text>
+          {bar(Math.min(columns - 2, 24))}
         </Box>
       )
     }
 
+    const { conversation, overhead, parts } = split(r)
+    const left = turnsLeft(r)
     const deltas = growth(r.history)
-    const top = r.categories.slice(0, 6)
+    const sinceCompact = r.lastCompactAt === undefined ? undefined : (await $.clock.now()) - r.lastCompactAt
+
+    const row = (dot: string, label: string, note: string, tokens: number) => (
+      <Box flexDirection="row" justifyContent="space-between">
+        <Text>
+          <Text color={dot}>●</Text> {label} <Text dimColor>{note}</Text>
+        </Text>
+        <Text tabular>
+          {kk(tokens)}
+          <Text dimColor> · {share(tokens, r)}</Text>
+        </Text>
+      </Box>
+    )
 
     return (
       <Box flexDirection="column" gap={1}>
         <Box flexDirection="column">
-          <Text size="title" weight="bold" color={stage.color} tabular>
-            {pct(r)}%
-          </Text>
+          <Box flexDirection="row" justifyContent="space-between" alignItems="flex-end">
+            <Text size="title" weight="bold" color={stage.color} tabular>
+              {pct(r)}%
+            </Text>
+            <Text weight="semibold" color={stage.color}>
+              {stage.name} · {stage.mood}
+            </Text>
+          </Box>
           <Text tabular>
-            {r.tokens.toLocaleString('en-GB')} of {r.limit.toLocaleString('en-GB')} tokens
+            {kk(r.tokens)} of {kk(r.limit)} · <Text weight="semibold">{kk(roomLeft(r))}</Text> before auto-compact
+          </Text>
+          {fill >= 0.5 && <Text color={stage.color}>{stage.hint}</Text>}
+        </Box>
+
+        <Box flexDirection="column">
+          {bar(columns - 4)}
+          <Text size="caption" dimColor>
+            <Text color={stage.color}>●</Text> conversation  <Text color={OVERHEAD}>●</Text> overhead  ░ room  │ 80%  ▒ reserve
           </Text>
         </Box>
 
         <Box flexDirection="column">
-          <Text color={stage.color}>{meter(fill, width)}</Text>
-          <Text dimColor>The ┃ mark is 80%, where the warning starts.</Text>
-        </Box>
-
-        <Box flexDirection="column">
-          <Text weight="semibold" color={stage.color}>
-            {stage.name} · {stage.mood}
-          </Text>
-          <Text dimColor>{stage.hint}</Text>
+          {row(stage.color, 'Conversation', 'grows', conversation)}
+          {parts.length > 0 && row(OVERHEAD, 'Overhead', 'fixed', overhead)}
+          {parts.length > 0 && (
+            <Text size="caption" dimColor>
+              {parts.map(c => `${c.name} ${kk(c.tokens)}`).join(' · ')}. A new session starts with this much.
+            </Text>
+          )}
         </Box>
 
         <Box flexDirection="column">
           <Text>
             {left === null
-              ? 'Turns left: needs a couple more turns to estimate'
-              : `About ${left.turns} turns left at ~${k(left.perTurn)} per turn`}
+              ? 'Turns left: estimating after a few more turns'
+              : `About ${left.turns} turns left at ~${kk(left.perTurn)} per turn`}
           </Text>
           {deltas.length > 1 && (
             <Text dimColor>
-              Growth per turn: <Text mono>{sparkline(deltas.slice(-12))}</Text>
+              Growth per turn <Text mono>{sparkline(deltas.slice(-12))}</Text>
             </Text>
           )}
-          {r.compactAt !== undefined && <Text dimColor>Auto-compacts at about {k(r.compactAt)}</Text>}
-          <Text dimColor>Compactions this session: {r.compactions}</Text>
+          <Text dimColor>
+            {sinceCompact === undefined
+              ? 'No compaction seen this session'
+              : `Compacted ${ago(sinceCompact)} (${r.compactions} this session)`}
+            {` · auto at ${kk(compactPoint(r))}`}
+          </Text>
         </Box>
-
-        {top.length > 0 && (
-          <Box flexDirection="column">
-            <Text weight="semibold">What's using the space</Text>
-            {top.map(c => (
-              <Text tabular>
-                {k(c.tokens).padStart(5)} {c.name}
-              </Text>
-            ))}
-          </Box>
-        )}
 
         <Box flexDirection="row" gap={1}>
           <Button
@@ -333,7 +415,7 @@ export const register: Register = on => {
             variant={fill >= 0.8 ? 'primary' : 'secondary'}
             onPress={() => checkpoint($, r)}
           />
-          <Button key="refresh" label="Refresh" dimColor onPress={() => refresh($, true)} />
+          <Button key="refresh" label="↻" dimColor onPress={() => refresh($, true)} />
         </Box>
       </Box>
     )

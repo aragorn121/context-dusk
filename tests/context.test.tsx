@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
+import { barCells, split, turnsLeft } from '../hooks/register'
 import { sceneSvg } from '../hooks/scene'
 
 const usageAt = (tokens: number) => ({
@@ -12,9 +13,10 @@ const usageAt = (tokens: number) => ({
       percent: Math.round(tokens / 10_000),
       breakdown: {
         categories: [
-          { name: 'Messages', tokens: tokens - 30_000, color: 'text', isDeferred: false, kind: 'used' },
-          { name: 'System prompt', tokens: 30_000, color: 'text', isDeferred: false, kind: 'used' },
-          { name: 'Free space', tokens: 400_000 - tokens, color: 'text', isDeferred: false, kind: 'free' },
+          { id: 'messages', name: 'Messages', tokens: tokens - 30_000, color: 'text', isDeferred: false, kind: 'used' },
+          { id: 'system_prompt', name: 'System prompt', tokens: 30_000, color: 'text', isDeferred: false, kind: 'used' },
+          { id: 'free_space', name: 'Free space', tokens: 387_000 - tokens, color: 'text', isDeferred: false, kind: 'free' },
+          { id: 'autocompact_buffer', name: 'Autocompact buffer', tokens: 13_000, color: 'text', isDeferred: false, kind: 'buffer' },
         ],
         totalTokens: tokens,
         maxTokens: 400_000,
@@ -99,12 +101,15 @@ test('crossing 80% warns once, turns to sunset and offers the checkpoint', async
   const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
   expect((await band.find({ type: 'Text', text: /Sunset/ }))?.text).toBe('Sunset')
   expect(await band.find({ type: 'Button', key: 'checkpoint' })).toBeDefined()
-  expect((await band.find({ type: 'Text', text: /turns left/ }))?.text).toContain('~5 turns left')
+  expect((await band.find({ type: 'Text', text: /turns left/ }))?.text).toContain('~4 turns left')
   await band.unmount()
 
   const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect((await pane.find({ type: 'Text', text: /^83%$/ }))?.text).toBe('83%')
-  expect((await pane.find({ type: 'Text', text: /Messages/ }))?.text).toContain('300K')
+  expect((await pane.find({ type: 'Text', text: /before auto-compact/ }))?.text).toContain('57K before auto-compact')
+  expect((await pane.find({ type: 'Text', text: /^300K/ }))?.text).toContain('300K')
+  expect((await pane.find({ type: 'Text', text: /System prompt 30K/ }))?.text).toContain('A new session starts')
+  expect((await pane.find({ type: 'Text', text: /No compaction seen/ }))?.text).toContain('auto at 387K')
   await pane.unmount()
 
   tokens.now = 365_000
@@ -153,4 +158,30 @@ test('the sky draws at every stage and stays within the size limit', async () =>
   }
   expect(sceneSvg(0.95).includes('class="alarm"')).toBe(true)
   expect(sceneSvg(0.4).includes('class="star')).toBe(false)
+})
+
+test('the bar splits conversation from overhead and fits its width', async () => {
+  const r = {
+    tokens: 113_800,
+    limit: 400_000,
+    compactAt: 367_000,
+    history: [100_000, 101_000, 102_000, 112_000],
+    categories: [
+      { id: 'messages', name: 'Messages', tokens: 42_700 },
+      { id: 'mcp_tools', name: 'MCP tools', tokens: 24_500 },
+      { id: 'system_tools', name: 'System tools', tokens: 46_600 },
+    ],
+    compactions: 1,
+    buffer: 33_000,
+  }
+  expect(split(r).conversation).toBe(42_700)
+  expect(split(r).overhead).toBe(71_100)
+  for (const w of [12, 24, 36, 40, 90]) {
+    const c = barCells(r, w)
+    expect(c.conv + c.over + c.room + c.buf).toBe(Math.max(12, Math.min(40, w)))
+    expect(c.tick >= 0).toBe(true)
+  }
+  // Leans on the busier turn: 10K a turn, not the 4K average.
+  expect(turnsLeft(r)?.perTurn).toBe(10_000)
+  expect(turnsLeft({ ...r, history: [100_000, 101_000] })).toBe(null)
 })

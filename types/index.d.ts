@@ -1,4 +1,9 @@
-export type Category = { name: string; tokens: number }
+export type Category = {
+  /** The engine's id for the row (`messages`, `mcp_tools`...), when it gives one. */
+  id?: string
+  name: string
+  tokens: number
+}
 
 export type Reading = {
   /** Tokens the last reply was answered over. */
@@ -13,6 +18,10 @@ export type Reading = {
   categories: Category[]
   /** How many times this session has compacted while the mod watched. */
   compactions: number
+  /** The compaction reserve kept free at the top of the window. */
+  buffer?: number
+  /** When the mod last saw a compaction, in `$.clock.now()` milliseconds. */
+  lastCompactAt?: number
 }
 
 declare module 'claude-code' {

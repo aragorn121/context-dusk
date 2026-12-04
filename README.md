@@ -4,7 +4,7 @@ A Claude Code mod that shows how full your session's context is, so you can see 
 
 - **The sky behind the chat** moves from morning to night as the context fills. Morning is calm and sunny, afternoon warms up, sunset arrives at 80%, and by 90% it's dusk with a soft red pulse at the edges.
 - **A bar above the prompt** shows tokens used, the percentage of the compaction window, roughly how many turns are left, and the current stage.
-- **A side panel** (`/context-dusk`) has the detail: exact tokens, a growth sparkline, what's using the space, and how many times the session has compacted.
+- **A side panel** (`/context-dusk`) has the detail: room left before auto-compact, a bar that separates your conversation (which grows) from the fixed overhead every session starts with, a cautious turns-left estimate, and when the session last compacted.
 - **A warning at 80% and 90%**, shown once each, with a Checkpoint button that asks Claude to save the session's state before you end or compact.
 
 ## Install
