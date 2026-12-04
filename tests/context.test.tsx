@@ -180,6 +180,12 @@ test('the sky draws at every stage and stays within the size limit', async () =>
     expect(svg.length < 40_000).toBe(true)
     expect(svg.includes('<image')).toBe(false)
   }
+  // Every percent, so no single step of the sky draws broken.
+  for (let i = 0; i <= 110; i++) {
+    const svg = sceneSvg(i / 100)
+    expect(/NaN|undefined|Infinity/.test(svg) ? `broken at ${i}%` : 'ok').toBe('ok')
+    expect(svg.length < 40_000).toBe(true)
+  }
   expect(sceneSvg(0.95).includes('class="alarm"')).toBe(true)
   expect(sceneSvg(0.4).includes('class="star')).toBe(false)
 })
