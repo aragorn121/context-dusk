@@ -184,12 +184,18 @@ const sparkline = (values: number[]) => {
   return values.map(v => SPARK[Math.min(7, Math.floor((v / top) * 7.999))]).join('')
 }
 
-const CHECKPOINT = (r: Reading) =>
+// What Checkpoint sends. Where the work goes comes from the mod's
+// "Checkpoint instructions" setting; left empty, the project's own
+// instruction files decide.
+const DEFAULT_WHERE =
+  "Follow this project's own instructions (CLAUDE.md, AGENTS.md or similar) for where decisions, state changes and next steps belong."
+
+export const checkpointText = (r: Reading, instructions: string) =>
   `Checkpoint: this session's context is at ${pct(r)}% (${k(r.tokens)} of ${k(r.limit)}). ` +
-  `Following this workspace's write-back rules, save anything from this session that isn't in the folder yet: ` +
-  `decisions, state changes, next actions and waiting conditions go into the relevant project's WORKFLOW.md and CONTEXT.md, ` +
-  `and anything else into the right place under memory/. Then tell me in a few lines what you saved and whether anything ` +
-  `still lives only in this conversation, so I can choose to end the session or compact.`
+  `Save anything from this session that isn't written down yet. ` +
+  `${instructions.trim() === '' ? DEFAULT_WHERE : instructions.trim()} ` +
+  `Then tell me in a few lines what you saved and whether anything still lives only in this conversation, ` +
+  `so I can choose to end the session or compact.`
 
 // Reads the engine's figures and stores them. `deep` also asks for the
 // breakdown by category, estimated locally, which no request is sent for.
@@ -253,7 +259,9 @@ const warn = async ($: EngineInterface, r: Reading) => {
   $.ui.toast(text, { timeoutMs: 15000 })
 }
 
-export const register: Register = on => {
+export const register: Register = (on, options) => {
+  const instructions = typeof options?.checkpointInstructions === 'string' ? options.checkpointInstructions : ''
+
   on('session.start', async ($, e, next) => {
     const started = await next(e)
     try {
@@ -349,7 +357,7 @@ export const register: Register = on => {
           </Text>
         )}
         {fill >= 0.8 && (
-          <Button key="checkpoint" label="Checkpoint" variant="primary" onPress={() => checkpoint($, r)} />
+          <Button key="checkpoint" label="Checkpoint" variant="primary" onPress={() => checkpoint($, r, instructions)} />
         )}
         <Button key="details" label="Details" dimColor onPress={() => $.ui.open({ id: PANE, title: 'Context' })} />
       </Box>
@@ -546,7 +554,7 @@ export const register: Register = on => {
                 key="checkpoint"
                 label="Checkpoint"
                 variant={isAction ? 'primary' : 'secondary'}
-                onPress={() => checkpoint($, r)}
+                onPress={() => checkpoint($, r, instructions)}
               />
               <Button key="refresh" label="↻" dimColor onPress={() => refresh($, true)} />
             </Box>
@@ -628,7 +636,7 @@ export const register: Register = on => {
             key="checkpoint"
             label="Checkpoint"
             variant={fill >= 0.8 ? 'primary' : 'secondary'}
-            onPress={() => checkpoint($, r)}
+            onPress={() => checkpoint($, r, instructions)}
           />
           <Button key="refresh" label="↻" dimColor onPress={() => refresh($, true)} />
         </Box>
@@ -637,6 +645,6 @@ export const register: Register = on => {
   })
 }
 
-const checkpoint = async ($: EngineInterface, r: Reading) => {
-  await $.prompt.submit({ text: CHECKPOINT(r), consent: 'Pressed Checkpoint in the context panel' })
+const checkpoint = async ($: EngineInterface, r: Reading, instructions: string) => {
+  await $.prompt.submit({ text: checkpointText(r, instructions), consent: 'Pressed Checkpoint in the context panel' })
 }

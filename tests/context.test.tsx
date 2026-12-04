@@ -227,3 +227,30 @@ test('names what grows the conversation in plain words', async () => {
   })
   expect(s.map(c => `${c.name} ${c.tokens}`).join(', ')).toBe('Images 9000, File edits 6000, Your messages 2000, Commands 1000')
 })
+
+const pressCheckpoint = async ($: any, on: any) => {
+  const sent: string[] = []
+  engine(on, { now: 120_000 }, [])
+  on('prompt.submit', (_: unknown, e: { text: string }) => {
+    sent.push(e.text)
+    return { text: e.text }
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await pane.press({ key: 'checkpoint' })
+  await pane.unmount()
+
+  return sent
+}
+
+test('Checkpoint follows the project instructions when none are set', async ($, on) => {
+  const sent = await pressCheckpoint($, on)
+  expect(sent.length).toBe(1)
+  expect(sent[0]).toContain("Follow this project's own instructions (CLAUDE.md, AGENTS.md or similar)")
+})
+
+test('Checkpoint uses the instructions set for the mod', { options: { checkpointInstructions: 'Put decisions in NOTES.md.' } }, async ($, on) => {
+  const sent = await pressCheckpoint($, on)
+  expect(sent[0]).toContain("isn't written down yet. Put decisions in NOTES.md. Then tell me")
+  expect(sent[0].includes('AGENTS.md')).toBe(false)
+})

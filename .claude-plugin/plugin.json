@@ -1,6 +1,14 @@
 {
   "name": "context-dusk",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Shows how full this session's context is: a day-into-night sky behind the chat, a bar above the prompt and a detail panel, with a warning at 80%.",
-  "types": "./types/index.d.ts"
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "checkpointInstructions": {
+      "type": "string",
+      "title": "Checkpoint instructions",
+      "description": "Optional. Where the Checkpoint button should have Claude save this session's work, for example: Put decisions in docs/DECISIONS.md and next steps in TODO.md. Leave empty to follow your project's CLAUDE.md or AGENTS.md.",
+      "default": ""
+    }
+  }
 }

@@ -17,6 +17,18 @@ In Claude Code, run:
 
 Then run `/reload-plugins`, or start a new session.
 
+## Make Checkpoint save where you want
+
+The Checkpoint button asks Claude to save anything from the session that isn't written down yet, then tell you what it saved, so you can end the session or compact without losing anything.
+
+By default Claude follows your project's own instructions (`CLAUDE.md`, `AGENTS.md` or similar) for where things go. To be specific, set **Checkpoint instructions** when you install, or later:
+
+```
+/plugin configure context-dusk
+```
+
+For example: `Put decisions in docs/DECISIONS.md and next steps in TODO.md.`
+
 ## Stages
 
 | Stage | Context used | What you see |
