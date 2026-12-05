@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { barCells, sourcesOf, split, toolLabel, turnsLeft } from '../hooks/register'
-import { BEAT, sceneSvg } from '../hooks/scene'
+import { BEAT, BREATH, sceneSvg } from '../hooks/scene'
 
 const usageAt = (tokens: number, size = 400_000, at = 387_000) => ({
   value: {
@@ -221,36 +221,44 @@ test('the sky draws at every stage and stays within the size limit', async () =>
     expect(svg.length < 40_000).toBe(true)
   }
   expect(sceneSvg(0.95).includes('class="alarm"')).toBe(true)
-  // Clouds pick up where the clock says they are, and stop for reduced motion.
-  expect(sceneSvg(0.3, 0) === sceneSvg(0.3, 90_000)).toBe(false)
+  // The breath picks up where the clock says it is, and stops for reduced motion.
+  expect(sceneSvg(0.3, 0) === sceneSvg(0.3, 93_000)).toBe(false)
   expect(sceneSvg(0.3).includes('prefers-reduced-motion')).toBe(true)
   expect(sceneSvg(0.4).includes('class="star')).toBe(false)
 })
 
-test('every moving part keeps to the shared beat; no birds, and the clouds drift without bobbing', async () => {
-  const onBeat = (s: number) => Math.abs(s * BEAT - Math.round(s * BEAT)) < 1e-6
+test('the sky moves on one slow breath, at most twice a second, and nothing crosses it', async () => {
+  expect(BEAT <= 2).toBe(true)
+  const onBeat = (sec: number) => Math.abs(sec * BEAT - Math.round(sec * BEAT)) < 1e-6
   for (const fill of [0.3, 0.85, 0.95]) {
     for (const now of [0, 12_345, 987_654]) {
-      // The meteor is the one part allowed off the beat.
-      const svg = sceneSvg(fill, now).replace(/\.meteor \{[^}]*\}/, '')
+      const svg = sceneSvg(fill, now)
       const times = [
         ...[...svg.matchAll(/animation-(?:duration|delay):\s*-?([\d.]+)s/g)].map(m => +m[1]),
         ...[...svg.matchAll(/animation: \w+ ([\d.]+)s/g)].map(m => +m[1]),
       ]
-      expect(times.length > 10).toBe(true)
-      const off = times.filter(s => !onBeat(s))
+      expect(times.length > 5).toBe(true)
+      const off = times.filter(sec => !onBeat(sec))
       expect(off.length ? `off the beat at ${fill}: ${off.join(', ')}` : 'ok').toBe('ok')
-      // A crossing steps on whole ticks, never faster than the beat.
+      // Every stepped part changes on whole ticks, never faster than the beat.
       for (const m of svg.matchAll(/animation-duration:([\d.]+)s;[^"]*?steps\((\d+)\)/g)) {
         const step = +m[1] / +m[2]
         expect(onBeat(step) && step >= 1 / BEAT ? 'ok' : `step of ${step}s`).toBe('ok')
       }
+      for (const m of svg.matchAll(/animation: \w+ ([\d.]+)s infinite steps\((\d+)\)/g)) {
+        const step = +m[1] / 2 / +m[2]
+        expect(step >= 1 / BEAT ? 'ok' : `step of ${step}s`).toBe('ok')
+      }
     }
   }
-  // The birds are gone, and nothing bobs.
-  for (const fill of [0, 0.3, 0.6, 0.85]) {
+  // The glow breathes on the breath; the clouds, rays and shooting star stay still or are gone.
+  expect(sceneSvg(0.3).includes(`breathe ${BREATH}s`)).toBe(true)
+  expect(sceneSvg(0.3).includes('class="sway"')).toBe(true)
+  for (const fill of [0, 0.3, 0.6, 0.85, 0.97]) {
     const svg = sceneSvg(fill)
-    expect(/bird|flap|class="fly\b|class="bob"/.test(svg)).toBe(false)
+    expect(/translateX|class="cross|meteor|class="rays?\b|bird|flap|class="bob"/.test(svg) ? `moving at ${fill}` : 'ok').toBe('ok')
+    // Nothing runs smoothly: every animation steps on the beat.
+    expect(/\b(ease|ease-in|ease-out|linear)\b infinite|infinite (ease|linear)/.test(svg)).toBe(false)
   }
 })
 

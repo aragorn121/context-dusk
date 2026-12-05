@@ -123,14 +123,14 @@ const n = (x: number) => x.toFixed(1)
 // A time in seconds, exact to the tick (n would round 0.125 to 0.1).
 const sec = (x: number) => `${+x.toFixed(4)}s`
 
-// Sun rays at uneven angles, lengths and widths, each shimmering on its own
-// beat: light through haze, not spokes.
-const RAYS: [number, number, number, number][] = (() => {
+// Sun rays at uneven angles, lengths and widths: light through haze, not
+// spokes. They stay still; the glow behind them breathes.
+const RAYS: [number, number, number][] = (() => {
   const rand = rng(31)
-  const out: [number, number, number, number][] = []
+  const out: [number, number, number][] = []
   let angle = rand() * 20
   while (angle < 360) {
-    out.push([Math.round(angle), 3.6 + rand() * 3.8, 0.12 + rand() * 0.34, Math.floor(rand() * 4)])
+    out.push([Math.round(angle), 3.6 + rand() * 3.8, 0.12 + rand() * 0.34])
     angle += 17 + rand() * 26
   }
 
@@ -211,45 +211,34 @@ const tuftPath = (seed: number, span: number): string => {
   return d.trim()
 }
 
-// Clouds: where each sits, its size, its shape, and how far through its
-// crossing it starts. Bigger, lower clouds are nearer and cross faster.
+// Clouds: where each sits, its size and its shape. They stay still: a
+// cloud crossing the sky draws the eye and kept the whole sky redrawing.
 const CLOUDS: [number, number, number, number][] = [
   [250, 190, 1.25, 3],
   [760, 120, 0.9, 11],
-  [1080, 300, 1.05, 5],
-  [480, 380, 0.7, 17],
-  [1420, 100, 0.62, 23],
 ]
-const CROSS_FROM = -380
-const CROSS_TO = 1980
-// How long a cloud of size 1 takes to cross; bigger, nearer clouds cross faster.
-// Slow, so each step is small: about a point every step.
-const CLOUD_CROSSING = 900
-// Clouds step every second tick, four times a second.
-const CLOUD_TICKS = 2
-// The two high wisps cross slower still, stepping twice a second.
-const WISPS = [2700, 3300]
-const WISP_TICKS = 4
 
 // One shared beat. Every moving part changes only on a tick of the beat,
-// BEAT times a second, stepping every tick or every few ticks. Durations,
-// delays and keyframe segments are whole numbers of ticks, so the changes
-// across the sky land together and it redraws at most BEAT times a second.
-// The fastest part sets the redraw rate for the whole sky, clouds and all,
-// which is most of what keeps it light on the CPU.
-// With no birds, nothing steps faster than every second tick, so the sky
-// redraws at most four times a second.
-export const BEAT = 8
+// BEAT times a second, so the sky redraws at most twice a second.
+export const BEAT = 2
 const onBeat = (seconds: number) => Math.round(seconds * BEAT) / BEAT
 // A stepped timing for a keyframe segment of `seconds`, changing every `ticks` ticks.
 const steps = (seconds: number, ticks = 1) => `steps(${Math.max(1, Math.round((seconds * BEAT) / ticks))})`
+// One breath: six a minute, the pace of slow, relaxed breathing. Everything
+// that moves follows it: the sun's glow swells, the near trees lean, stars
+// and fireflies brighten and fade.
+export const BREATH = 10
+const HALF = BREATH / 2
+// How long the breeze takes to cross from the left edge to the right, in
+// seconds: each tree leans a little after the ones to its left.
+const BREEZE = 2
 
 const FIREFLIES: [number, number][] = [
   [70, 850], [150, 830], [210, 870], [120, 905], [1480, 840], [1545, 860], [1430, 880], [1500, 915],
 ]
 
-// `now` (milliseconds) keeps the clouds where they were across
-// redraws, rather than every percent starting them over.
+// `now` (milliseconds) keeps the breath in step across redraws, rather than
+// every percent starting it over.
 export const sceneSvg = (fill: number, now = 0): string => {
   const f = frameAt(fill)
   const p = clamp(fill, 0, 1.2)
@@ -267,28 +256,31 @@ export const sceneSvg = (fill: number, now = 0): string => {
   // It lands on a tick, so the part keeps to the shared beat.
   const at = (dur: number, offset: number) => `-${sec(onBeat((((t + offset) % dur) + dur) % dur) % dur)}`
 
+  // Every breathing part starts from the same moment, so they swell together.
+  const breath = `style="animation-delay:${at(BREATH, 0)}"`
+
   // Sun: limb-darkened disc, a corona that falls off smoothly, a wide bloom,
   // soft rays by day and a band of light along the horizon as it sets.
   const heart = mixColor(f.sun, '#fffef6', 0.75 * daylight + 0.15)
   const rim = mixColor(f.sun, '#b8461c', 0.18 + 0.2 * low)
   const flat = 1 - 0.08 * clamp((f.sunY - 640) / 160)
-  const ray = (angle: number, length: number, width: number, phase: number) =>
-    `<g class="ray q${phase}" transform="rotate(${angle})">` +
+  const ray = (angle: number, length: number, width: number) =>
+    `<g transform="rotate(${angle})">` +
     [1, 0.55, 0.25]
       .map(k => `<path d="M0 0 L ${n(f.sunR * length)} -${n(f.sunR * width * k)} L ${n(f.sunR * length)} ${n(f.sunR * width * k)} Z"/>`)
       .join('') +
     `</g>`
   const rays = daylight <= 0 ? '' :
-    `<g transform="translate(${n(f.sunX)} ${n(f.sunY)})" opacity="${n(0.2 * daylight)}"><g class="rays" fill="url(#ray)">` +
-    RAYS.map(([a, l, w, q]) => ray(a, l, w, q)).join('') +
+    `<g transform="translate(${n(f.sunX)} ${n(f.sunY)})" opacity="${n(0.2 * daylight)}"><g fill="url(#ray)">` +
+    RAYS.map(([a, l, w]) => ray(a, l, w)).join('') +
     `</g></g>`
   const streak = low <= 0 ? '' :
-    `<ellipse cx="${n(f.sunX)}" cy="${n(f.sunY + 10)}" rx="${n(f.sunR * 10)}" ry="${n(f.sunR * 0.9)}" fill="url(#streak)" opacity="${n(low * clamp((0.95 - p) / 0.1))}"/>`
+    `<g opacity="${n(low * clamp((0.95 - p) / 0.1))}"><ellipse class="breathe" ${breath} cx="${n(f.sunX)}" cy="${n(f.sunY + 10)}" rx="${n(f.sunR * 10)}" ry="${n(f.sunR * 0.9)}" fill="url(#streak)"/></g>`
   const sunMarkup =
-    `<circle cx="${n(f.sunX)}" cy="${n(f.sunY)}" r="${n(f.sunR * 9)}" fill="url(#bloom)" opacity="${n(f.glow)}"/>` +
+    `<g opacity="${n(f.glow)}"><circle class="breathe" ${breath} cx="${n(f.sunX)}" cy="${n(f.sunY)}" r="${n(f.sunR * 9)}" fill="url(#bloom)"/></g>` +
     streak +
     rays +
-    `<circle class="glow" cx="${n(f.sunX)}" cy="${n(f.sunY)}" r="${n(f.sunR * 3.4)}" fill="url(#corona)" opacity="${n(f.glow)}"/>` +
+    `<g opacity="${n(f.glow)}"><circle class="breathe" ${breath} cx="${n(f.sunX)}" cy="${n(f.sunY)}" r="${n(f.sunR * 3.4)}" fill="url(#corona)"/></g>` +
     `<g transform="translate(${n(f.sunX)} ${n(f.sunY)}) scale(1 ${n(flat)})"><circle r="${n(f.sunR)}" fill="url(#disc)"/></g>`
 
   // Clouds: three passes of one heap (shadowed underside, the body lit puff by
@@ -300,26 +292,22 @@ export const sceneSvg = (fill: number, now = 0): string => {
   const lx = 7
   // The highlight sits high by day and slides to a glow along the base at sunset.
   const ly = mix(-6, 2, low)
-  const cloud = ([x, y, s, seed]: [number, number, number, number], i: number) => {
-    // Whole seconds, so the crossing keeps to the beat.
-    const dur = Math.round(CLOUD_CROSSING / s)
-    const start = (x - CROSS_FROM) / (CROSS_TO - CROSS_FROM)
-
+  const cloud = ([x, y, s]: [number, number, number, number], i: number) => {
     return (
-      `<g transform="translate(${x} ${y})"><g class="cross" style="animation-name:cross${i};animation-duration:${sec(dur)};animation-delay:${at(dur, start * dur)};animation-timing-function:${steps(dur, CLOUD_TICKS)}">` +
+      `<g transform="translate(${x} ${y})">` +
       `<g transform="scale(${s})" opacity="${n(f.cloudOpacity)}">` +
       // A faint, slightly larger copy stands in for the soft edge a blur gave.
       `<use href="#cl${i}" fill="${cloudTopTone}" opacity="0.3" transform="translate(0 -2) scale(1.05)"/>` +
       `<use href="#cl${i}" fill="${cloudUnder}" transform="translate(0 7)"/>` +
       `<use href="#cl${i}" fill="url(#cloudg)"/>` +
       `<use href="#cl${i}" fill="url(#cloudhi)" opacity="${n(0.75 - 0.25 * low)}" transform="translate(${lx} ${n(ly)})"/>` +
-      `</g></g></g>`
+      `</g></g>`
     )
   }
   const wisps = daylight <= 0 ? '' :
     `<g opacity="${n(0.5 * daylight * f.cloudOpacity)}" fill="url(#wispg)">` +
-    `<g class="cross" style="animation-name:wisp0;animation-duration:${sec(WISPS[0])};animation-delay:${at(WISPS[0], 800)};animation-timing-function:${steps(WISPS[0], WISP_TICKS)}"><ellipse cx="600" cy="70" rx="280" ry="13"/><ellipse cx="700" cy="90" rx="170" ry="9"/><ellipse cx="520" cy="80" rx="120" ry="6"/></g>` +
-    `<g class="cross" style="animation-name:wisp1;animation-duration:${sec(WISPS[1])};animation-delay:${at(WISPS[1], 2100)};animation-timing-function:${steps(WISPS[1], WISP_TICKS)}"><ellipse cx="1250" cy="150" rx="230" ry="11"/><ellipse cx="1330" cy="164" rx="110" ry="6"/></g>` +
+    `<g><ellipse cx="600" cy="70" rx="280" ry="13"/><ellipse cx="700" cy="90" rx="170" ry="9"/><ellipse cx="520" cy="80" rx="120" ry="6"/></g>` +
+    `<g><ellipse cx="1250" cy="150" rx="230" ry="11"/><ellipse cx="1330" cy="164" rx="110" ry="6"/></g>` +
     `</g>`
 
   // Trees: a crown roughened into leaves, shaded below and lit on the sun's
@@ -332,12 +320,17 @@ export const sceneSvg = (fill: number, now = 0): string => {
   const tree = (x: number, base: number, s: number, isNear: boolean, shape: number, hasTrunk = true) => {
     const color = isNear ? treeNear : treeFar
     const lift = hasTrunk ? '' : ' transform="translate(0 30)"'
+    // Near crowns lean on the breath, each a little after the one to its
+    // left, so a breeze seems to pass across the hill.
+    const sway = isNear
+      ? ` class="sway" style="animation-delay:${at(BREATH, -(x / 1600) * BREEZE)}"`
+      : ''
 
     return (
       `<g transform="translate(${x} ${base}) scale(${s})">` +
       `<ellipse cx="-8" cy="2" rx="${hasTrunk ? 24 : 20}" ry="4" fill="url(#gshade)"/>` +
       (hasTrunk ? `<use href="#trunk" fill="${mixColor(color, '#2a1d12', 0.45)}"/>` : '') +
-      `<g><g${lift}>` +
+      `<g${sway}><g${lift}>` +
       `<use href="#cr${shape}" fill="${mixColor(color, '#0e1a12', 0.3)}" transform="translate(-2 3)"/>` +
       `<use href="#cr${shape}" fill="url(#${isNear ? 'leafnear' : 'leaffar'})"/>` +
       (sunlit > 0
@@ -361,50 +354,45 @@ export const sceneSvg = (fill: number, now = 0): string => {
   const hillLight = landLight <= 0 ? '' : `<path d="${FAR_HILL}" fill="url(#hilllight)" opacity="${n(0.5 * landLight)}"/>`
   const hillDistant = mixColor(f.hillFar, f.skyMid, 0.55)
 
-  // Night: a thin crescent moon, twinkling stars and now and then a shooting star.
+  // Night: a thin crescent moon, stars that brighten and fade on the breath.
   const moon = stars <= 0 ? '' :
     `<g opacity="${n(stars)}">` +
     `<circle cx="300" cy="170" r="110" fill="url(#moonglow)"/>` +
     `<mask id="crescent"><rect width="1600" height="1000" fill="#000"/><circle cx="300" cy="170" r="34" fill="#fff"/><circle cx="316" cy="160" r="30" fill="#000"/></mask>` +
     `<rect width="1600" height="1000" fill="#f6efd6" mask="url(#crescent)"/></g>`
+  // The fade-in sits on the group: the twinkle animates each star's own opacity.
   const starMarkup = stars <= 0 ? '' :
+    `<g opacity="${n(stars)}">` +
     STARS.map(
       ([x, y, r], i) =>
-        `<circle class="star s${i % 4}" cx="${x}" cy="${y}" r="${r}" fill="#fff8e7" opacity="${n(stars * (0.55 + (i % 3) * 0.15))}"/>`,
+        `<circle class="star" style="animation-delay:${at(BREATH, (i % 4) * (BREATH / 4))}" cx="${x}" cy="${y}" r="${r}" fill="#fff8e7" fill-opacity="${n(0.55 + (i % 3) * 0.15)}"/>`,
     ).join('') +
-    (stars > 0.5 ? `<g opacity="${n(stars)}"><path class="meteor" d="M1180 120 l 90 -40" stroke="url(#tail)" stroke-width="2" stroke-linecap="round"/></g>` : '')
+    `</g>`
   const fireflies = flies <= 0 ? '' :
     `<g opacity="${n(flies)}">` +
     FIREFLIES.map(([x, y], i) =>
-      `<g class="fly-dot" style="animation-duration:${9 + (i % 4) * 2}s;animation-delay:-${sec(onBeat(i * 1.7))};animation-timing-function:${steps((9 + (i % 4) * 2) / 2, 2)}"><circle class="blink" style="animation-delay:-${sec(onBeat(i * 0.9))}" cx="${x}" cy="${y}" r="7" fill="url(#firefly)"/></g>`,
+      `<g class="fly-dot" style="animation-duration:${sec(BREATH * (2 + (i % 4) * 0.5))};animation-delay:${at(BREATH * (2 + (i % 4) * 0.5), i * 3.5)};animation-timing-function:${steps((BREATH * (2 + (i % 4) * 0.5)) / 2)}"><circle class="blink" style="animation-delay:${at(BREATH, i * 1.5)}" cx="${x}" cy="${y}" r="7" fill="url(#firefly)"/></g>`,
     ).join('') +
     `</g>`
 
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">`,
     `<style>`,
-    `.cross { animation-iteration-count: infinite; }`,
-    // Each crossing runs from off the left edge to off the right, measured from where the cloud is drawn.
-    [...CLOUDS.map(([x], i) => [`cross${i}`, x] as const), ['wisp0', 600] as const, ['wisp1', 1250] as const]
-      .map(([name, x]) => `@keyframes ${name} { from { transform: translateX(${CROSS_FROM - x}px); } to { transform: translateX(${CROSS_TO - x}px); } }`)
-      .join(' '),
-    `.glow { animation: breathe 12s infinite ${steps(6, 2)}; }`,
-    `.rays { animation: turn 60s infinite alternate ${steps(60, 2)}; transform-origin: 0 0; } @keyframes turn { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }`,
-    `.ray { animation: shimmer 9s infinite ${steps(4.5, 2)}; } .q1 { animation-duration: 11s; animation-delay: -3s; animation-timing-function: ${steps(5.5, 2)}; } .q2 { animation-duration: 13s; animation-delay: -7s; animation-timing-function: ${steps(6.5, 2)}; } .q3 { animation-duration: 8s; animation-delay: -5s; animation-timing-function: ${steps(4, 2)}; }`,
-    `@keyframes shimmer { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }`,
-    `.star { animation: twinkle 7s infinite ${steps(3.5, 2)}; } .s1 { animation-delay: -2s; } .s2 { animation-delay: -4s; } .s3 { animation-delay: -5.5s; }`,
-    // The one part off the beat: a streak of under a second, every 23 seconds.
-    `.meteor { opacity: 0; animation: meteor 23s ease-in infinite; animation-delay: -15s; }`,
-    `@keyframes meteor { 0%, 90% { opacity: 0; transform: translate(0, 0); } 91% { opacity: 1; } 95%, 100% { opacity: 0; transform: translate(-280px, 125px); } }`,
-    `.fly-dot { animation-name: wander; animation-iteration-count: infinite; animation-direction: alternate; } @keyframes wander { 0% { transform: translate(0, 0); } 50% { transform: translate(14px, -18px); } 100% { transform: translate(-10px, -6px); } }`,
-    `.blink { animation: blink 3.5s infinite ${steps(1.75, 2)}; } @keyframes blink { 0%, 100% { opacity: 0.15; } 50% { opacity: 1; } }`,
-    `.alarm { animation: alarm 7s infinite ${steps(3.5, 2)}; }`,
-    `.veil { opacity: 0; }`,
-    `@keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.82; } }`,
+    // The breath: half a breath in, half out, a small change every tick.
+    `.breathe { animation: breathe ${BREATH}s infinite ${steps(HALF)}; transform-box: fill-box; transform-origin: center; }`,
+    `@keyframes breathe { 0%, 100% { opacity: 0.78; transform: scale(0.97); } 50% { opacity: 1; transform: scale(1.03); } }`,
+    `.sway { animation: sway ${BREATH}s infinite ${steps(HALF)}; transform-box: fill-box; transform-origin: 50% 100%; }`,
+    `@keyframes sway { 0%, 100% { transform: rotate(-0.8deg); } 50% { transform: rotate(1.2deg); } }`,
+    `.star { animation: twinkle ${BREATH}s infinite ${steps(HALF)}; }`,
     `@keyframes twinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }`,
+    `.fly-dot { animation-name: wander; animation-iteration-count: infinite; animation-direction: alternate; } @keyframes wander { 0% { transform: translate(0, 0); } 50% { transform: translate(14px, -18px); } 100% { transform: translate(-10px, -6px); } }`,
+    `.blink { animation: blink ${BREATH}s infinite ${steps(HALF)}; } @keyframes blink { 0%, 100% { opacity: 0.15; } 50% { opacity: 1; } }`,
+    // The one part meant to be noticed: the red edge at 90%, a little quicker than the breath.
+    `.alarm { animation: alarm 7s infinite ${steps(3.5)}; }`,
     `@keyframes alarm { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }`,
+    `.veil { opacity: 0; }`,
     `@media (prefers-color-scheme: dark) { .veil { opacity: ${n(0.32 * (1 - stars))}; } }`,
-    `@media (prefers-reduced-motion: reduce) { .cross, .rays, .ray, .glow, .star, .fly-dot, .blink, .alarm { animation: none; } }`,
+    `@media (prefers-reduced-motion: reduce) { .breathe, .sway, .star, .fly-dot, .blink, .alarm { animation: none; } }`,
     `</style>`,
     `<defs>`,
     `<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">`,
@@ -459,7 +447,6 @@ export const sceneSvg = (fill: number, now = 0): string => {
     `<stop offset="1" stop-color="#0e1a12" stop-opacity="0.12"/>`,
     `</radialGradient>`,
     `<radialGradient id="moonglow"><stop offset="0" stop-color="#f6efd6" stop-opacity="0.22"/><stop offset="1" stop-color="#f6efd6" stop-opacity="0"/></radialGradient>`,
-    `<linearGradient id="tail" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#fff8e7" stop-opacity="1"/><stop offset="1" stop-color="#fff8e7" stop-opacity="0"/></linearGradient>`,
     `<radialGradient id="firefly"><stop offset="0" stop-color="#fff4a0"/><stop offset="0.3" stop-color="#ffe066" stop-opacity="0.6"/><stop offset="1" stop-color="#ffd23f" stop-opacity="0"/></radialGradient>`,
     `<radialGradient id="edge" cx="0.5" cy="0.45" r="0.75"><stop offset="0.55" stop-color="#b23a3a" stop-opacity="0"/><stop offset="1" stop-color="#b23a3a" stop-opacity="0.55"/></radialGradient>`,
     `<radialGradient id="warm" cx="0.5" cy="0.45" r="0.75"><stop offset="0.6" stop-color="#e0803a" stop-opacity="0"/><stop offset="1" stop-color="#e0803a" stop-opacity="1"/></radialGradient>`,
