@@ -128,8 +128,10 @@ const ago = (ms: number) => {
 
   return h < 24 ? `${h} h ago` : `${Math.floor(h / 24)} days ago`
 }
-const pct = (r: Reading) => Math.round((r.tokens / r.limit) * 100)
-const fillOf = (r: Reading | null) => (r === null ? 0 : r.tokens / r.limit)
+// Both measure how far along the way to auto-compact the session is, so the
+// stages and warnings follow the live compaction point, whatever the setting.
+const pct = (r: Reading) => Math.round((r.tokens / compactPoint(r)) * 100)
+const fillOf = (r: Reading | null) => (r === null ? 0 : r.tokens / compactPoint(r))
 
 const growth = (history: number[]) => {
   const deltas: number[] = []
@@ -162,7 +164,7 @@ const dots = (fill: number, count = 10) => {
 }
 
 // The bar's cells, left to right: conversation, overhead, room left (with a
-// tick at 80%), and the compaction reserve at the end.
+// tick at 80% of the way to auto-compact), and the compaction reserve at the end.
 export const barCells = (r: Reading, width: number) => {
   const w = Math.max(12, Math.min(40, width))
   const cells = (t: number) => Math.round((Math.max(0, t) / r.limit) * w)
@@ -171,7 +173,7 @@ export const barCells = (r: Reading, width: number) => {
   const over = Math.min(w - conv, cells(overhead))
   const buf = Math.min(w - conv - over, cells(reserve(r)))
   const room = w - conv - over - buf
-  const tick = Math.round(0.8 * w) - conv - over
+  const tick = Math.round(((0.8 * compactPoint(r)) / r.limit) * w) - conv - over
 
   return { conv, over, buf, room, tick: tick >= 0 && tick < room ? tick : -1 }
 }
@@ -191,7 +193,7 @@ const DEFAULT_WHERE =
   "Follow this project's own instructions (CLAUDE.md, AGENTS.md or similar) for where decisions, state changes and next steps belong."
 
 export const checkpointText = (r: Reading, instructions: string) =>
-  `Checkpoint: this session's context is at ${pct(r)}% (${k(r.tokens)} of ${k(r.limit)}). ` +
+  `Checkpoint: this session's context is ${pct(r)}% of the way to auto-compact (${k(r.tokens)} of ${k(compactPoint(r))}). ` +
   `Save anything from this session that isn't written down yet. ` +
   `${instructions.trim() === '' ? DEFAULT_WHERE : instructions.trim()} ` +
   `Then tell me in a few lines what you saved and whether anything still lives only in this conversation, ` +
@@ -254,8 +256,8 @@ const warn = async ($: EngineInterface, r: Reading) => {
 
   const text =
     level === 90
-      ? `Dusk: context at ${p}% (${k(r.tokens)} of ${k(r.limit)}). Auto-compact is close. Checkpoint now.`
-      : `Sunset: context at ${p}% (${k(r.tokens)} of ${k(r.limit)}). Good moment to checkpoint, then end or compact.`
+      ? `Dusk: context ${p}% of the way to auto-compact (${k(r.tokens)} of ${k(compactPoint(r))}). Checkpoint now.`
+      : `Sunset: context ${p}% of the way to auto-compact (${k(r.tokens)} of ${k(compactPoint(r))}). Good moment to checkpoint, then end or compact.`
   $.ui.toast(text, { timeoutMs: 15000 })
 }
 
@@ -321,7 +323,10 @@ export const register: Register = (on, options) => {
     const fill = r === null ? 0 : Math.round(fillOf(r) * 100) / 100
     const stage = stageOf(fill)
 
-    return <Svg source={sceneSvg(fill)} alt={`${stage.name} sky: context ${Math.round(fill * 100)}% full`} isInteractive />
+    // The clock keeps the clouds and birds where they were when the sky redraws.
+    const now = await $.clock.now()
+
+    return <Svg source={sceneSvg(fill, now)} alt={`${stage.name} sky: context ${Math.round(fill * 100)}% full`} isInteractive />
   })
 
   // The bar above the message box.
@@ -347,7 +352,7 @@ export const register: Register = (on, options) => {
       <Box flexDirection="row" gap={1}>
         <Text color={stage.color}>{dots(fill)}</Text>
         <Text tabular>
-          {k(r.tokens)} / {k(r.limit)} · {pct(r)}%
+          {k(r.tokens)} / {k(compactPoint(r))} · {pct(r)}%
           {!isNarrow && left !== null ? ` · ~${left.turns} turns left` : ''}
           {!isNarrow ? ' · ' : ''}
         </Text>
@@ -599,7 +604,7 @@ export const register: Register = (on, options) => {
             </Text>
           </Box>
           <Text tabular>
-            {kk(r.tokens)} of {kk(r.limit)} · <Text weight="semibold">{kk(roomLeft(r))}</Text> before auto-compact
+            {kk(r.tokens)} of {kk(compactPoint(r))} · <Text weight="semibold">{kk(roomLeft(r))}</Text> before auto-compact
           </Text>
           {fill >= 0.5 && <Text color={stage.color}>{stage.hint}</Text>}
         </Box>

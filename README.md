@@ -2,8 +2,8 @@
 
 A Claude Code mod that shows how full your session's context is, so you can see when it's time to wrap up before auto-compact kicks in.
 
-- **The sky behind the chat** moves from morning to night as the context fills. Morning is calm and sunny, afternoon warms up, sunset arrives at 80%, and by 90% it's dusk with a soft red pulse at the edges.
-- **A bar above the prompt** shows tokens used, the percentage of the compaction window, roughly how many turns are left, and the current stage.
+- **The sky behind the chat** moves from morning to night as the context fills. Morning is calm and sunny, afternoon warms up, sunset arrives at 80%, and by 90% it's dusk with a soft red pulse at the edges. Clouds drift across and gently bob, lit from above by day and glowing underneath at sunset. Birds flap and glide across in a loose flock, trees sit in tufts of grass, and night brings stars, the odd shooting star and fireflies. Motion stops if your system asks for reduced motion.
+- **A bar above the prompt** shows tokens used, how far along the way to auto-compact you are, roughly how many turns are left, and the current stage.
 - **A side panel** (`/context-dusk`) has the detail: room left before auto-compact, a bar that separates your conversation (which grows) from the fixed overhead every session starts with, a cautious turns-left estimate, and when the session last compacted.
 - **A warning at 80% and 90%**, shown once each, with a Checkpoint button that asks Claude to save the session's state before you end or compact.
 
@@ -38,7 +38,7 @@ For example: `Put decisions in docs/DECISIONS.md and next steps in TODO.md.`
 | Sunset | 80% to 90% | Orange sky, trees in silhouette, first warning |
 | Dusk | 90% and up | Night sky, stars, red edge pulse, second warning |
 
-The percentage is measured against the auto-compact window (about 400K tokens by default), not the full model window. The scene respects reduced motion and adapts to dark mode.
+The percentage is measured against the point where auto-compact actually fires, read live from Claude Code after every turn. Change the auto-compact setting (400K, 500K, 1M or Auto) and the stages and warnings follow it on the next turn, with nothing to edit here. The scene respects reduced motion and adapts to dark mode.
 
 ## Changing the mod
 

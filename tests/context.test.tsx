@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { barCells, sourcesOf, split, toolLabel, turnsLeft } from '../hooks/register'
 import { sceneSvg } from '../hooks/scene'
 
-const usageAt = (tokens: number) => ({
+const usageAt = (tokens: number, size = 400_000, at = 387_000) => ({
   value: {
     startedAt: 0,
     rateLimits: [],
@@ -15,20 +15,20 @@ const usageAt = (tokens: number) => ({
         categories: [
           { id: 'messages', name: 'Messages', tokens: tokens - 30_000, color: 'text', isDeferred: false, kind: 'used' },
           { id: 'system_prompt', name: 'System prompt', tokens: 30_000, color: 'text', isDeferred: false, kind: 'used' },
-          { id: 'free_space', name: 'Free space', tokens: 387_000 - tokens, color: 'text', isDeferred: false, kind: 'free' },
-          { id: 'autocompact_buffer', name: 'Autocompact buffer', tokens: 13_000, color: 'text', isDeferred: false, kind: 'buffer' },
+          { id: 'free_space', name: 'Free space', tokens: at - tokens, color: 'text', isDeferred: false, kind: 'free' },
+          { id: 'autocompact_buffer', name: 'Autocompact buffer', tokens: size - at, color: 'text', isDeferred: false, kind: 'buffer' },
         ],
         totalTokens: tokens,
-        maxTokens: 400_000,
-        rawMaxTokens: 400_000,
+        maxTokens: size,
+        rawMaxTokens: size,
         autocompactSource: 'settings',
-        percentage: Math.round(tokens / 4000),
+        percentage: Math.round((tokens / size) * 100),
         gridRows: [],
         model: 'Opus 5.5',
         memoryFiles: [],
         mcpTools: [],
         agents: [],
-        autoCompactThreshold: 387_000,
+        autoCompactThreshold: at,
         messageBreakdown: {
           toolCallTokens: 0,
           toolResultTokens: 0,
@@ -74,8 +74,9 @@ const PANE = {
   },
 } as const
 
-const engine = (on: any, tokens: { now: number }, toasts: string[]) => {
-  on('session.usage', () => usageAt(tokens.now))
+const engine = (on: any, tokens: { now: number; size?: number; at?: number }, toasts: string[]) => {
+  on('session.usage', () => usageAt(tokens.now, tokens.size, tokens.at))
+  on('clock.now', () => ({ value: 120_000 }))
   on('theme.set', () => ({ value: { isDrawn: true } }))
   on('command.register', () => ({ value: { command: 'context-dusk' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
@@ -94,7 +95,7 @@ test('calm at 120K: the bar shows tokens and percent, no checkpoint', async ($, 
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
 
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  expect((await ui.find({ type: 'Text', text: /120K \/ 400K/ }))?.text).toContain('30%')
+  expect((await ui.find({ type: 'Text', text: /120K \/ 387K/ }))?.text).toContain('31%')
   expect((await ui.find({ type: 'Text', text: /Morning/ }))?.text).toBe('Morning')
   expect(await ui.find({ type: 'Button', key: 'checkpoint' })).toBeUndefined()
   expect(toasts.length).toBe(0)
@@ -123,7 +124,7 @@ test('crossing 80% warns once, turns to sunset and offers the checkpoint', async
 
   const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const gauge = await pane.find({ type: 'Svg' })
-  expect(String((gauge?.props as { alt: string }).alt)).toContain('83% full, 57K left before auto-compact')
+  expect(String((gauge?.props as { alt: string }).alt)).toContain('85% full, 57K left before auto-compact')
   expect((await pane.find({ type: 'Text', text: /^Sunset · / }))?.text).toBe('Sunset · time to checkpoint')
   expect((await pane.find({ type: 'Text', text: /^Biggest:/ }))?.text).toBe('Biggest: File reads 121K · Your messages 60K · Browser 40K')
   expect((await pane.find({ type: 'Button', key: 'overhead' }))?.props).toMatchObject({ label: "Show what's in it" })
@@ -133,7 +134,7 @@ test('crossing 80% warns once, turns to sunset and offers the checkpoint', async
   await pane.unmount()
 
   const text = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect((await text.find({ type: 'Text', text: /^83%$/ }))?.text).toBe('83%')
+  expect((await text.find({ type: 'Text', text: /^85%$/ }))?.text).toBe('85%')
   expect((await text.find({ type: 'Text', text: /before auto-compact/ }))?.text).toContain('57K before auto-compact')
   expect((await text.find({ type: 'Text', text: /No compaction seen/ }))?.text).toContain('auto at 387K')
   await text.unmount()
@@ -142,6 +143,35 @@ test('crossing 80% warns once, turns to sunset and offers the checkpoint', async
   await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 'x', reason: 'answer' })
   expect(toasts.length).toBe(2)
   expect(toasts[1]).toContain('Dusk')
+})
+
+test('stages follow whatever auto-compact setting the engine reports, live', async ($, on) => {
+  // 500K setting: auto-compact fires at 467K.
+  const tokens = { now: 300_000, size: 500_000, at: 467_000 }
+  const toasts: string[] = []
+  engine(on, tokens, toasts)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  // 380K is 76% of the window but 81% of the way to auto-compact: Sunset.
+  tokens.now = 380_000
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 'a', reason: 'answer' })
+  expect(toasts.length).toBe(1)
+  expect(toasts[0]).toContain('81% of the way to auto-compact (380K of 467K)')
+
+  // 425K: 91%, Dusk, while the old window-based count said 85%.
+  tokens.now = 425_000
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 'b', reason: 'answer' })
+  expect(toasts[1]).toContain('Dusk')
+
+  // Switched to 1M mid-session: the same 425K is calm again, and the bar says so.
+  tokens.size = 1_000_000
+  tokens.at = 967_000
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 'c', reason: 'answer' })
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect((await band.find({ type: 'Text', text: /425K \/ 967K/ }))?.text).toContain('44%')
+  expect(await band.find({ type: 'Button', key: 'checkpoint' })).toBeUndefined()
+  await band.unmount()
+  expect(toasts.length).toBe(2)
 })
 
 const backdrop = (owner: string) =>
@@ -189,6 +219,11 @@ test('the sky draws at every stage and stays within the size limit', async () =>
     expect(svg.length < 40_000).toBe(true)
   }
   expect(sceneSvg(0.95).includes('class="alarm"')).toBe(true)
+  // Clouds and birds pick up where the clock says they are, and stop for reduced motion.
+  expect(sceneSvg(0.3, 0) === sceneSvg(0.3, 90_000)).toBe(false)
+  expect(sceneSvg(0.3).includes('prefers-reduced-motion')).toBe(true)
+  expect(sceneSvg(0.3).includes('class="birds"') || sceneSvg(0.3).includes('class="flap"')).toBe(true)
+  expect(sceneSvg(0.9).includes('class="flap"')).toBe(false)
   expect(sceneSvg(0.4).includes('class="star')).toBe(false)
 })
 

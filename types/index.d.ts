@@ -8,9 +8,9 @@ export type Category = {
 export type Reading = {
   /** Tokens the last reply was answered over. */
   tokens: number
-  /** The compaction window measured against (about 400K). */
+  /** The compaction window measured against, as the engine reports it each turn (follows the auto-compact setting). */
   limit: number
-  /** Where auto-compaction actually fires, when the engine says. */
+  /** Where auto-compaction actually fires, when the engine says. Stages and warnings are measured against this. */
   compactAt?: number
   /** Context size at the end of each recent main-loop turn, oldest first. */
   history: number[]
