@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { barCells, sourcesOf, split, toolLabel, turnsLeft } from '../hooks/register'
-import { sceneSvg } from '../hooks/scene'
+import { BEAT, sceneSvg } from '../hooks/scene'
 
 const usageAt = (tokens: number, size = 400_000, at = 387_000) => ({
   value: {
@@ -219,12 +219,37 @@ test('the sky draws at every stage and stays within the size limit', async () =>
     expect(svg.length < 40_000).toBe(true)
   }
   expect(sceneSvg(0.95).includes('class="alarm"')).toBe(true)
-  // Clouds and birds pick up where the clock says they are, and stop for reduced motion.
+  // Clouds pick up where the clock says they are, and stop for reduced motion.
   expect(sceneSvg(0.3, 0) === sceneSvg(0.3, 90_000)).toBe(false)
   expect(sceneSvg(0.3).includes('prefers-reduced-motion')).toBe(true)
-  expect(sceneSvg(0.3).includes('class="birds"') || sceneSvg(0.3).includes('class="flap"')).toBe(true)
-  expect(sceneSvg(0.9).includes('class="flap"')).toBe(false)
   expect(sceneSvg(0.4).includes('class="star')).toBe(false)
+})
+
+test('every moving part keeps to the shared beat; no birds, and the clouds drift without bobbing', async () => {
+  const onBeat = (s: number) => Math.abs(s * BEAT - Math.round(s * BEAT)) < 1e-6
+  for (const fill of [0.3, 0.85, 0.95]) {
+    for (const now of [0, 12_345, 987_654]) {
+      // The meteor is the one part allowed off the beat.
+      const svg = sceneSvg(fill, now).replace(/\.meteor \{[^}]*\}/, '')
+      const times = [
+        ...[...svg.matchAll(/animation-(?:duration|delay):\s*-?([\d.]+)s/g)].map(m => +m[1]),
+        ...[...svg.matchAll(/animation: \w+ ([\d.]+)s/g)].map(m => +m[1]),
+      ]
+      expect(times.length > 10).toBe(true)
+      const off = times.filter(s => !onBeat(s))
+      expect(off.length ? `off the beat at ${fill}: ${off.join(', ')}` : 'ok').toBe('ok')
+      // A crossing steps on whole ticks, never faster than the beat.
+      for (const m of svg.matchAll(/animation-duration:([\d.]+)s;[^"]*?steps\((\d+)\)/g)) {
+        const step = +m[1] / +m[2]
+        expect(onBeat(step) && step >= 1 / BEAT ? 'ok' : `step of ${step}s`).toBe('ok')
+      }
+    }
+  }
+  // The birds are gone, and nothing bobs.
+  for (const fill of [0, 0.3, 0.6, 0.85]) {
+    const svg = sceneSvg(fill)
+    expect(/bird|flap|class="fly\b|class="bob"/.test(svg)).toBe(false)
+  }
 })
 
 test('the bar splits conversation from overhead and fits its width', async () => {

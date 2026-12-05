@@ -323,7 +323,7 @@ export const register: Register = (on, options) => {
     const fill = r === null ? 0 : Math.round(fillOf(r) * 100) / 100
     const stage = stageOf(fill)
 
-    // The clock keeps the clouds and birds where they were when the sky redraws.
+    // The clock keeps the clouds where they were when the sky redraws.
     const now = await $.clock.now()
 
     return <Svg source={sceneSvg(fill, now)} alt={`${stage.name} sky: context ${Math.round(fill * 100)}% full`} isInteractive />
