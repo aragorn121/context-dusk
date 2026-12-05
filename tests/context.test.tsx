@@ -211,6 +211,8 @@ test('the sky draws at every stage and stays within the size limit', async () =>
     expect(svg.startsWith('<svg')).toBe(true)
     expect(svg.length < 40_000).toBe(true)
     expect(svg.includes('<image')).toBe(false)
+    // No filters: each one is worked out again whenever something near it moves.
+    expect(/<filter|filter=/.test(svg) ? `filter at ${fill}` : 'ok').toBe('ok')
   }
   // Every percent, so no single step of the sky draws broken.
   for (let i = 0; i <= 110; i++) {

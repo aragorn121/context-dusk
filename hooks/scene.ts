@@ -163,6 +163,15 @@ const cloudPuffs = (seed: number): string => {
     out.push([x, -r * 0.55 - prof * 30, r])
   }
   out.push([peak + (rand() - 0.5) * 24, -82 - rand() * 12, 30 + rand() * 8])
+  // Small puffs on the upper rim of each, so the outline is cauliflower
+  // rather than smooth. Shapes, not a noise filter: a filter is worked out
+  // again every time the cloud steps, which is what made the sky heavy.
+  for (const [x, y, r] of out.slice()) {
+    for (let k = 0; k < 2; k++) {
+      const a = -Math.PI * (0.15 + rand() * 0.7)
+      out.push([x + Math.cos(a) * r * 0.82, y + Math.sin(a) * r * 0.82, r * (0.28 + rand() * 0.16)])
+    }
+  }
 
   return out.map(([x, y, r]) => `<circle cx="${n(x)}" cy="${n(y)}" r="${n(r)}"/>`).join('')
 }
@@ -177,6 +186,13 @@ const crownPuffs = (seed: number): string => {
     const a = (i / count) * Math.PI * 2 + rand() * 0.5
     const k = 0.65 + rand() * 0.4
     out.push([Math.cos(a) * 20 * k, -40 + Math.sin(a) * 13 * k - 2, 9 + rand() * 6])
+  }
+  // Leaf clusters round the edge, so the crown reads as leaves without a noise filter.
+  const leaves = 14 + Math.floor(rand() * 4)
+  for (let i = 0; i < leaves; i++) {
+    const a = (i / leaves) * Math.PI * 2 + rand() * 0.3
+    const k = 0.95 + rand() * 0.25
+    out.push([Math.cos(a) * 25 * k, -42 + Math.sin(a) * 17 * k, 3 + rand() * 2.5])
   }
 
   return out.map(([x, y, r]) => `<circle cx="${n(x)}" cy="${n(y)}" r="${n(r)}"/>`).join('')
@@ -273,17 +289,17 @@ export const sceneSvg = (fill: number, now = 0): string => {
     streak +
     rays +
     `<circle class="glow" cx="${n(f.sunX)}" cy="${n(f.sunY)}" r="${n(f.sunR * 3.4)}" fill="url(#corona)" opacity="${n(f.glow)}"/>` +
-    `<g transform="translate(${n(f.sunX)} ${n(f.sunY)}) scale(1 ${n(flat)})"><circle r="${n(f.sunR)}" fill="url(#disc)" filter="url(#soft)"/></g>`
+    `<g transform="translate(${n(f.sunX)} ${n(f.sunY)}) scale(1 ${n(flat)})"><circle r="${n(f.sunR)}" fill="url(#disc)"/></g>`
 
   // Clouds: three passes of one heap (shadowed underside, the body lit puff by
-  // puff, a soft highlight towards the sun) roughened at the edges by noise.
+  // puff, a soft highlight towards the sun), with a faint halo for a soft edge.
   const cloudLight = mixColor('#ffffff', mixColor(f.sun, '#ffe9c8', 0.45), low)
   const cloudUnder = mixColor(mixColor(f.cloud, f.skyTop, 0.4), mixColor(mixColor(f.skyBottom, f.sun, 0.35), '#ffd9a8', 0.35), low * 0.85)
   // By day the tops catch the light; as the sun sinks the tops dim and the undersides glow.
   const cloudTopTone = mixColor(f.cloud, f.skyTop, 0.38 * low)
   const lx = 7
-  // The highlight sits high by day and squashes into a glow along the base at sunset.
-  const ly = mix(-15, 5, low)
+  // The highlight sits high by day and slides to a glow along the base at sunset.
+  const ly = mix(-6, 2, low)
   const cloud = ([x, y, s, seed]: [number, number, number, number], i: number) => {
     // Whole seconds, so the crossing keeps to the beat.
     const dur = Math.round(CLOUD_CROSSING / s)
@@ -291,17 +307,19 @@ export const sceneSvg = (fill: number, now = 0): string => {
 
     return (
       `<g transform="translate(${x} ${y})"><g class="cross" style="animation-name:cross${i};animation-duration:${sec(dur)};animation-delay:${at(dur, start * dur)};animation-timing-function:${steps(dur, CLOUD_TICKS)}">` +
-      `<g transform="scale(${s})" filter="url(#fluff)" opacity="${n(f.cloudOpacity)}">` +
+      `<g transform="scale(${s})" opacity="${n(f.cloudOpacity)}">` +
+      // A faint, slightly larger copy stands in for the soft edge a blur gave.
+      `<use href="#cl${i}" fill="${cloudTopTone}" opacity="0.3" transform="translate(0 -2) scale(1.05)"/>` +
       `<use href="#cl${i}" fill="${cloudUnder}" transform="translate(0 7)"/>` +
       `<use href="#cl${i}" fill="url(#cloudg)"/>` +
-      `<use href="#cl${i}" fill="${cloudLight}" opacity="${n(0.75 - 0.25 * low)}" transform="translate(${lx} ${n(ly)}) scale(0.84 ${n(mix(0.84, 0.5, low))})" filter="url(#haze1)"/>` +
+      `<use href="#cl${i}" fill="url(#cloudhi)" opacity="${n(0.75 - 0.25 * low)}" transform="translate(${lx} ${n(ly)})"/>` +
       `</g></g></g>`
     )
   }
   const wisps = daylight <= 0 ? '' :
-    `<g opacity="${n(0.4 * daylight * f.cloudOpacity)}" fill="${cloudLight}" filter="url(#wisp)">` +
-    `<g class="cross" style="animation-name:wisp0;animation-duration:${sec(WISPS[0])};animation-delay:${at(WISPS[0], 800)};animation-timing-function:${steps(WISPS[0], WISP_TICKS)}"><ellipse cx="600" cy="70" rx="260" ry="9"/><ellipse cx="700" cy="88" rx="150" ry="6"/></g>` +
-    `<g class="cross" style="animation-name:wisp1;animation-duration:${sec(WISPS[1])};animation-delay:${at(WISPS[1], 2100)};animation-timing-function:${steps(WISPS[1], WISP_TICKS)}"><ellipse cx="1250" cy="150" rx="210" ry="7"/></g>` +
+    `<g opacity="${n(0.5 * daylight * f.cloudOpacity)}" fill="url(#wispg)">` +
+    `<g class="cross" style="animation-name:wisp0;animation-duration:${sec(WISPS[0])};animation-delay:${at(WISPS[0], 800)};animation-timing-function:${steps(WISPS[0], WISP_TICKS)}"><ellipse cx="600" cy="70" rx="280" ry="13"/><ellipse cx="700" cy="90" rx="170" ry="9"/><ellipse cx="520" cy="80" rx="120" ry="6"/></g>` +
+    `<g class="cross" style="animation-name:wisp1;animation-duration:${sec(WISPS[1])};animation-delay:${at(WISPS[1], 2100)};animation-timing-function:${steps(WISPS[1], WISP_TICKS)}"><ellipse cx="1250" cy="150" rx="230" ry="11"/><ellipse cx="1330" cy="164" rx="110" ry="6"/></g>` +
     `</g>`
 
   // Trees: a crown roughened into leaves, shaded below and lit on the sun's
@@ -319,11 +337,11 @@ export const sceneSvg = (fill: number, now = 0): string => {
       `<g transform="translate(${x} ${base}) scale(${s})">` +
       `<ellipse cx="-8" cy="2" rx="${hasTrunk ? 24 : 20}" ry="4" fill="url(#gshade)"/>` +
       (hasTrunk ? `<use href="#trunk" fill="${mixColor(color, '#2a1d12', 0.45)}"/>` : '') +
-      `<g filter="url(#leafy)"><g${lift}>` +
+      `<g><g${lift}>` +
       `<use href="#cr${shape}" fill="${mixColor(color, '#0e1a12', 0.3)}" transform="translate(-2 3)"/>` +
       `<use href="#cr${shape}" fill="url(#${isNear ? 'leafnear' : 'leaffar'})"/>` +
       (sunlit > 0
-        ? `<use href="#cr${shape}" fill="${mixColor(color, '#fff3b0', 0.34)}" opacity="${n(sunlit * 0.95)}" transform="translate(6 -16) scale(0.7)" clip-path="url(#crc${shape})" filter="url(#lit)"/>`
+        ? `<use href="#cr${shape}" fill="url(#${isNear ? 'litnear' : 'litfar'})" opacity="${n(sunlit * 0.95)}"/>`
         : '') +
       `</g></g>` +
       `<use href="#tuft${shape % 2}" fill="${isNear ? grassNear : grassFar}"/>` +
@@ -445,14 +463,16 @@ export const sceneSvg = (fill: number, now = 0): string => {
     `<radialGradient id="firefly"><stop offset="0" stop-color="#fff4a0"/><stop offset="0.3" stop-color="#ffe066" stop-opacity="0.6"/><stop offset="1" stop-color="#ffd23f" stop-opacity="0"/></radialGradient>`,
     `<radialGradient id="edge" cx="0.5" cy="0.45" r="0.75"><stop offset="0.55" stop-color="#b23a3a" stop-opacity="0"/><stop offset="1" stop-color="#b23a3a" stop-opacity="0.55"/></radialGradient>`,
     `<radialGradient id="warm" cx="0.5" cy="0.45" r="0.75"><stop offset="0.6" stop-color="#e0803a" stop-opacity="0"/><stop offset="1" stop-color="#e0803a" stop-opacity="1"/></radialGradient>`,
-    // Noise that roughens edges: cauliflower clouds, leafy crowns, wispy cirrus.
-    `<filter id="fluff" x="-25%" y="-35%" width="150%" height="170%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="20" xChannelSelector="R" yChannelSelector="G"/><feGaussianBlur stdDeviation="1.6"/></filter>`,
-    `<filter id="haze1" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="9"/></filter>`,
-    `<filter id="wisp" x="-20%" y="-200%" width="140%" height="500%"><feTurbulence type="fractalNoise" baseFrequency="0.006 0.05" numOctaves="3" seed="9"/><feDisplacementMap in="SourceGraphic" scale="40" xChannelSelector="R" yChannelSelector="G"/><feGaussianBlur stdDeviation="4 2"/></filter>`,
-    `<filter id="leafy" x="-25%" y="-25%" width="150%" height="150%"><feTurbulence type="fractalNoise" baseFrequency="0.16" numOctaves="2" seed="2"/><feDisplacementMap in="SourceGraphic" scale="6" xChannelSelector="R" yChannelSelector="G"/></filter>`,
-    `<filter id="lit" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="4"/></filter>`,
-    [0, 1, 2].map(i => `<clipPath id="crc${i}"><use href="#cr${i}" transform="translate(-8.6 22.9) scale(1.43)"/></clipPath>`).join(''),
-    `<filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.4"/></filter>`,
+    // Soft light as gradients, not filters. The sky has no filters at all:
+    // a filter is worked out again on every step of anything that moves
+    // near it, and that kept the app busy for an idle window.
+    `<radialGradient id="cloudhi" cx="0.6" cy="${n(mix(0.3, 0.85, low))}" r="0.5">`,
+    `<stop offset="0" stop-color="${cloudLight}"/><stop offset="0.45" stop-color="${cloudLight}" stop-opacity="0.5"/>`,
+    `<stop offset="1" stop-color="${cloudLight}" stop-opacity="0"/>`,
+    `</radialGradient>`,
+    `<radialGradient id="wispg"><stop offset="0" stop-color="${cloudLight}"/><stop offset="0.5" stop-color="${cloudLight}" stop-opacity="0.45"/><stop offset="1" stop-color="${cloudLight}" stop-opacity="0"/></radialGradient>`,
+    ...(['far', 'near'] as const).map(k =>
+      `<radialGradient id="lit${k}" cx="0.68" cy="0.2" r="0.5"><stop offset="0" stop-color="${mixColor(k === 'near' ? treeNear : treeFar, '#fff3b0', 0.34)}"/><stop offset="1" stop-color="${mixColor(k === 'near' ? treeNear : treeFar, '#fff3b0', 0.34)}" stop-opacity="0"/></radialGradient>`),
     CLOUDS.map(([, , , seed], i) => `<g id="cl${i}">${cloudPuffs(seed)}</g>`).join(''),
     [0, 1, 2].map(i => `<g id="cr${i}">${crownPuffs(41 + i * 17)}</g>`).join(''),
     `<path id="tuft0" d="${tuftPath(5, 13)}"/><path id="tuft1" d="${tuftPath(13, 15)}"/>`,
