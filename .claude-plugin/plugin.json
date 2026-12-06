@@ -1,10 +1,11 @@
 {
   "name": "context-dusk",
-  "version": "0.17.1",
+  "version": "0.17.2",
   "description": "Shows how full this session's context is: a day-into-night sky behind the chat, a bar above the prompt and a detail panel, with a warning at 80%.",
   "author": {
     "name": "aragorn121"
   },
+  "license": "MIT",
   "types": "./types/index.d.ts",
   "userConfig": {
     "checkpointInstructions": {

@@ -58,6 +58,7 @@ When you're happy with it, commit and push the change to this repository, or to 
 
 ## Files
 
+- `LICENSE`: MIT
 - `.claude-plugin/plugin.json`: the mod's name, version and settings
 - `.claude-plugin/marketplace.json`: lets this repository be added as a marketplace
 - `hooks/hooks.json`: names the hooks module the engine loads
@@ -67,3 +68,7 @@ When you're happy with it, commit and push the change to this repository, or to 
 - `types/index.d.ts`: the values the mod keeps for the session
 - `tests/context.test.tsx`: run with `claude plugin test .`
 - `tsconfig.json`: for type-checking; it extends the types Claude Code writes into `.claude-plugin/types/` while the mod is loaded for development
+
+## Licence
+
+MIT. See `LICENSE`. You can use, change and share the mod freely, as long as the licence notice goes with it.
