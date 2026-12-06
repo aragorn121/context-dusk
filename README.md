@@ -16,10 +16,10 @@ In Claude Code, add this repository as a marketplace, then install the mod from 
 ```
 
 ```
-/plugin install context-dusk@context-dusk
+/plugin install context-dusk@aragorn121
 ```
 
-Then start a new session. The same two commands work in a terminal as `claude plugin marketplace add aragorn121/context-dusk` and `claude plugin install context-dusk@context-dusk`.
+Then start a new session. The same two commands work in a terminal as `claude plugin marketplace add aragorn121/context-dusk` and `claude plugin install context-dusk@aragorn121`.
 
 ## Make Checkpoint save where you want
 
@@ -28,7 +28,7 @@ The Checkpoint button asks Claude to save anything from the session that isn't w
 By default Claude follows your project's own instructions (`CLAUDE.md`, `AGENTS.md` or similar) for where things go. To be specific, set **Checkpoint instructions** when you install, or later:
 
 ```
-/plugin configure context-dusk@context-dusk
+/plugin configure context-dusk@aragorn121
 ```
 
 For example: `Put decisions in docs/DECISIONS.md and next steps in TODO.md.`
@@ -50,7 +50,7 @@ The easiest way is to ask Claude Code. Start a session, name the mod and its fol
 
 1. Edits the files and runs the tests with `claude plugin test .`.
 2. Raises the version in `.claude-plugin/plugin.json` (0.7.1 to 0.7.2 for a small change). The installer only picks up a new version.
-3. Installs the new version with `claude plugin marketplace update context-dusk`, then `claude plugin update context-dusk@context-dusk`. This works the same whether the marketplace points at GitHub or at your own folder (`claude plugin marketplace add ~/.claude/mods/context-dusk`). With GitHub as the source, push the change first.
+3. Installs the new version with `claude plugin marketplace update aragorn121`, then `claude plugin update context-dusk@aragorn121`. This works the same whether the marketplace points at GitHub or at your own folder (`claude plugin marketplace add ~/.claude/mods/context-dusk`). With GitHub as the source, push the change first.
 
 Then start a fresh session to see the change. Avoid `/reload-plugins` in a session that's already running: it can leave two copies loaded, and both try to draw the sky.
 

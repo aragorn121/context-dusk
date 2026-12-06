@@ -1,6 +1,6 @@
 {
   "name": "context-dusk",
-  "version": "0.17.2",
+  "version": "0.17.3",
   "description": "Shows how full this session's context is: a day-into-night sky behind the chat, a bar above the prompt and a detail panel, with a warning at 80%.",
   "author": {
     "name": "aragorn121"

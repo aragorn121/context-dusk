@@ -1,8 +1,15 @@
 {
-  "name": "context-dusk",
-  "owner": { "name": "aragorn121" },
-  "metadata": {
-    "description": "Context Dusk: a Claude Code mod that shows how full your session's context is as a day-into-night sky."
+  "name": "aragorn121",
+  "owner": {
+    "name": "aragorn121"
   },
-  "plugins": [{ "name": "context-dusk", "source": "./" }]
+  "metadata": {
+    "description": "aragorn121's Claude Code plugins."
+  },
+  "plugins": [
+    {
+      "name": "context-dusk",
+      "source": "./"
+    }
+  ]
 }
