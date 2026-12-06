@@ -77,9 +77,9 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
 // Mood. Vivid is the palette as drawn. Calm repaints it in pastels, the way a
 // painter adds white: every colour is lifted towards white but keeps its own
-// hue and nearly all its colour, so green becomes mint, blue baby blue, the
+// hue and a touch more colour than it had, so green becomes mint, blue baby blue, the
 // sun butter, sunset peach and apricot. Shadows lift too and stay coloured
-// (lavender, not grey), and night lifts less, so dusk turns a soft periwinkle
+// (lavender, not grey), and night lifts much less, so dusk turns a deep periwinkle
 // that still reads as night. Worked out in OKLab, where lightness looks even
 // across hues. The warning reds are kept as they are, so 90% is clearly red
 // in both moods. Words and the bar's stage colours lift only a little, so
@@ -127,11 +127,11 @@ export const pastel = (c: string, fill: number, isText = false): string => {
   const C = Math.hypot(A, B)
   let H = Math.atan2(B, A)
   const night = clamp((fill - 0.78) / 0.17)
-  const base = isText ? mix(0.3, 0.2, night) : mix(0.56, 0.3, night)
-  const span = isText ? mix(0.62, 0.7, night) : mix(0.44, 0.6, night)
-  let chroma = C * mix(0.95, 0.85, night)
+  const base = isText ? mix(0.3, 0.2, night) : mix(0.48, 0.18, night)
+  const span = isText ? mix(0.62, 0.7, night) : mix(0.5, 0.62, night)
+  let chroma = C * (isText ? mix(0.95, 0.85, night) : mix(1.1, 1, night))
   if (L < 0.55 && !isText) {
-    chroma = Math.max(chroma, 0.05)
+    chroma = Math.max(chroma, 0.07)
     // A near-neutral dark leans violet-blue, so it lifts to lavender.
     if (C < 0.04) H = mix(H, -1.2, 0.6)
   }

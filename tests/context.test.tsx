@@ -355,8 +355,9 @@ test('Calm repaints in lighter pastels, keeps night darker than day and the 90% 
     const [r, g, b] = [1, 3, 5].map(i => parseInt(pastel(c, 0.2).slice(i, i + 2), 16))
     expect(Math.max(r, g, b) - Math.min(r, g, b) > 40 ? 'coloured' : 'grey').toBe('coloured')
   }
-  // Night is lifted to a soft periwinkle but stays well darker than day.
-  expect(light(pastel('#0a0e26', 1)) < light(pastel('#4ea4e3', 0)) - 80).toBe(true)
+  // Night is lifted only a little, to a deep periwinkle, and stays far darker than day.
+  expect(light(pastel('#0a0e26', 1)) < 60).toBe(true)
+  expect(light(pastel('#0a0e26', 1)) < light(pastel('#4ea4e3', 0)) - 140).toBe(true)
   // Words stay deep enough to read on frosted glass.
   expect(light(pastel('#5f8fb8', 0.2, true)) < 175).toBe(true)
 })
