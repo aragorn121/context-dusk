@@ -223,17 +223,18 @@ test('the sky draws at every stage and stays within the size limit', async () =>
   expect(sceneSvg(0.4).includes('#fff8e7')).toBe(false)
 })
 
-test('the sky holds still, and only the bar sun pulses, from 90%', async () => {
+test('nothing moves: the sky and the bar sun hold still, with a red halo from 90%', async () => {
   for (const fill of [0, 0.3, 0.6, 0.85, 0.9, 0.97, 1.05]) {
     const svg = sceneSvg(fill)
     expect(/animation|@keyframes|<animate|class="(pulse|alarm|breathe|sway)"/.test(svg) ? `moving at ${fill}` : 'still').toBe('still')
   }
   // The red edge is there at 90%, still.
   expect(sceneSvg(0.95).includes('url(#edge)')).toBe(true)
-  expect(barSunSvg(0.5).includes('animation')).toBe(false)
-  expect(barSunSvg(0.89).includes('animation')).toBe(false)
-  expect(barSunSvg(0.9).includes('class="pulse"')).toBe(true)
-  expect(barSunSvg(0.95).includes('prefers-reduced-motion')).toBe(true)
+  for (const fill of [0.5, 0.89, 0.9, 0.95, 1.05]) {
+    expect(/animation|@keyframes|<animate/.test(barSunSvg(fill)) ? `bar moving at ${fill}` : 'still').toBe('still')
+  }
+  expect(barSunSvg(0.89).includes('url(#alarm)')).toBe(false)
+  expect(barSunSvg(0.9).includes('url(#alarm)')).toBe(true)
 })
 
 test('the sun keeps to the right edge and the moon to the left, so a narrow window shows them', async () => {
@@ -245,7 +246,7 @@ test('the sun keeps to the right edge and the moon to the left, so a narrow wind
   const moonLayer = /<svg [^>]*preserveAspectRatio="xMinYMid slice">(.*?)<\/svg>/.exec(night)
   expect(moonLayer !== null && moonLayer[1].includes('crescent')).toBe(true)
   // The bar sun sinks as the context fills.
-  const y = (svg: string) => +/<circle cx="10" cy="([\d.]+)" r="3.4"/.exec(svg)![1]
+  const y = (svg: string) => +/<circle cx="14" cy="([\d.]+)" r="5.6"/.exec(svg)![1]
   expect(y(barSunSvg(0.2)) < y(barSunSvg(0.7))).toBe(true)
 })
 

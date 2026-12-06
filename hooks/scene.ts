@@ -25,37 +25,37 @@ const FRAMES: Frame[] = [
   {
     at: 0,
     skyTop: '#4ea4e3', skyMid: '#9fd2f2', skyWarm: '#eaf6f4', skyBottom: '#fff0c4',
-    sunX: 1330, sunY: 240, sunR: 42, sun: '#fff3a8', glow: 0.8,
+    sunX: 1460, sunY: 240, sunR: 42, sun: '#fff3a8', glow: 0.8,
     hillFar: '#97cc84', hillNear: '#62ab62', cloud: '#ffffff', cloudOpacity: 0.95,
   },
   {
     at: 0.5,
     skyTop: '#3f95d8', skyMid: '#97cbec', skyWarm: '#fdf3dc', skyBottom: '#ffdc94',
-    sunX: 1265, sunY: 430, sunR: 45, sun: '#ffd85a', glow: 0.85,
+    sunX: 1410, sunY: 430, sunR: 45, sun: '#ffd85a', glow: 0.85,
     hillFar: '#a9d378', hillNear: '#74b356', cloud: '#fff8ea', cloudOpacity: 0.93,
   },
   {
     at: 0.74,
     skyTop: '#4a8fd0', skyMid: '#a3cbe6', skyWarm: '#ffe6bf', skyBottom: '#ffb868',
-    sunX: 1230, sunY: 590, sunR: 49, sun: '#ffb340', glow: 0.9,
+    sunX: 1380, sunY: 590, sunR: 49, sun: '#ffb340', glow: 0.9,
     hillFar: '#bccb5e', hillNear: '#8eae48', cloud: '#ffe7c4', cloudOpacity: 0.9,
   },
   {
     at: 0.8,
     skyTop: '#3c3f8f', skyMid: '#b65f7e', skyWarm: '#ff9a5c', skyBottom: '#ffc172',
-    sunX: 1200, sunY: 690, sunR: 60, sun: '#ff6a2a', glow: 1,
+    sunX: 1355, sunY: 690, sunR: 60, sun: '#ff6a2a', glow: 1,
     hillFar: '#5a3a5c', hillNear: '#2e2238', cloud: '#f7a48a', cloudOpacity: 0.8,
   },
   {
     at: 0.9,
     skyTop: '#161b44', skyMid: '#35295a', skyWarm: '#7a3150', skyBottom: '#c0473a',
-    sunX: 1180, sunY: 800, sunR: 59, sun: '#c4452f', glow: 0.35,
+    sunX: 1340, sunY: 800, sunR: 59, sun: '#c4452f', glow: 0.35,
     hillFar: '#271f3c', hillNear: '#171326', cloud: '#3e3258', cloudOpacity: 0.2,
   },
   {
     at: 1,
     skyTop: '#0a0e26', skyMid: '#1b1a3e', skyWarm: '#3a1e3e', skyBottom: '#7a2a35',
-    sunX: 1170, sunY: 900, sunR: 59, sun: '#a5352a', glow: 0.12,
+    sunX: 1330, sunY: 900, sunR: 59, sun: '#a5352a', glow: 0.12,
     hillFar: '#1d1830', hillNear: '#120f1e', cloud: '#2c2546', cloudOpacity: 0.1,
   },
 ]
@@ -121,19 +121,14 @@ const STARS: [number, number, number][] = (() => {
 
 const n = (x: number) => x.toFixed(1)
 
-// Sun rays at uneven angles, lengths and widths: light through haze, not
-// spokes.
-const RAYS: [number, number, number][] = (() => {
-  const rand = rng(31)
-  const out: [number, number, number][] = []
-  let angle = rand() * 20
-  while (angle < 360) {
-    out.push([Math.round(angle), 3.6 + rand() * 3.8, 0.12 + rand() * 0.34])
-    angle += 17 + rand() * 26
-  }
+// A glow's stops on a bell curve: brightest in the middle, fading so gently
+// that no edge or ring shows where it ends.
+const bell = (color: string, peak: number, spread: number) =>
+  Array.from({ length: 17 }, (_, i) => {
+    const t = i / 16
 
-  return out
-})()
+    return `<stop offset="${t.toFixed(3)}" stop-color="${color}" stop-opacity="${(peak * Math.exp(-((t / spread) ** 2))).toFixed(3)}"/>`
+  }).join('')
 
 // Full daylight until 0.7, gone by 0.9.
 const daylightAt = (p: number) => clamp((0.9 - p) / 0.2)
@@ -219,7 +214,7 @@ const CLOUDS: [number, number, number, number][] = [
 // The sky is still. It is drawn behind every panel, which frosts it, so
 // anything in it that moves makes the app redraw and re-blur the whole
 // window: even a slow breath kept a core busy. It redraws only when the
-// context grows a whole percent; the one part that moves is the bar's small sun.
+// context grows a whole percent. Nothing in the mod moves.
 
 const FIREFLIES: [number, number][] = [
   [70, 850], [150, 830], [210, 870], [120, 905], [1480, 840], [1545, 860], [1430, 880], [1500, 915],
@@ -244,29 +239,35 @@ export const sceneSvg = (fill: number): string => {
   const low = clamp((p - 0.55) / 0.27)
   const sunlit = clamp((0.78 - p) / 0.2) * 0.55
   const flies = clamp((p - 0.86) / 0.06)
-  // Sun: limb-darkened disc, a corona that falls off smoothly, a wide bloom,
-  // soft rays by day and a band of light along the horizon as it sets.
-  const heart = mixColor(f.sun, '#fffef6', 0.75 * daylight + 0.15)
-  const rim = mixColor(f.sun, '#b8461c', 0.18 + 0.2 * low)
+  // Sun: a warm golden disc with a soft edge and a faint lighter patch a
+  // little up and to the left, so it reads as lit without a centre that
+  // looks like an eye. Around it the sky washes towards white rather than
+  // yellow, as on a bright summer day: a close bright glow and a wide, faint
+  // one, both fading on a bell curve so no ring shows. No rays. As it sets
+  // the disc deepens to orange, the glow warms, the lower edge reddens, the
+  // disc flattens a little and a band of light spreads along the horizon.
+  const disc = mixColor(f.sun, '#ffd64d', 0.7 * daylight)
+  const lift = mixColor(disc, mixColor('#ffd9a0', '#fff3c0', daylight), 0.8)
+  const limb = mixColor(disc, '#c8481e', 0.12 * low)
+  // The near glow stays light as the sun sets, warm cream rather than
+  // orange, so the low sun still shines instead of sitting flat on the sky.
+  const glowNear = mixColor('#ffffff', mixColor(f.sun, '#fff0d0', 0.7), low)
+  const glowFar = mixColor('#fffdf4', mixColor(f.sun, '#ffd9a8', 0.4), low)
   const flat = 1 - 0.08 * clamp((f.sunY - 640) / 160)
-  const ray = (angle: number, length: number, width: number) =>
-    `<g transform="rotate(${angle})">` +
-    [1, 0.55, 0.25]
-      .map(k => `<path d="M0 0 L ${n(f.sunR * length)} -${n(f.sunR * width * k)} L ${n(f.sunR * length)} ${n(f.sunR * width * k)} Z"/>`)
-      .join('') +
-    `</g>`
-  const rays = daylight <= 0 ? '' :
-    `<g transform="translate(${n(f.sunX)} ${n(f.sunY)})" opacity="${n(0.2 * daylight)}"><g fill="url(#ray)">` +
-    RAYS.map(([a, l, w]) => ray(a, l, w)).join('') +
-    `</g></g>`
   const streak = low <= 0 ? '' :
     `<g opacity="${n(low * clamp((0.95 - p) / 0.1))}"><ellipse cx="${n(f.sunX)}" cy="${n(f.sunY + 10)}" rx="${n(f.sunR * 13)}" ry="${n(f.sunR * 0.9)}" fill="url(#streak)"/></g>`
+  const R = f.sunR
   const sunMarkup =
-    `<g opacity="${n(f.glow)}"><circle cx="${n(f.sunX)}" cy="${n(f.sunY)}" r="${n(f.sunR * 9)}" fill="url(#bloom)"/></g>` +
+    `<g opacity="${n(f.glow)}"><circle cx="${n(f.sunX)}" cy="${n(f.sunY)}" r="${n(R * 11)}" fill="url(#glowfar)"/></g>` +
     streak +
-    rays +
-    `<g opacity="${n(f.glow)}"><circle cx="${n(f.sunX)}" cy="${n(f.sunY)}" r="${n(f.sunR * 3.4)}" fill="url(#corona)"/></g>` +
-    `<g transform="translate(${n(f.sunX)} ${n(f.sunY)}) scale(1 ${n(flat)})"><circle r="${n(f.sunR)}" fill="url(#disc)"/></g>`
+    `<g opacity="${n(f.glow)}"><circle cx="${n(f.sunX)}" cy="${n(f.sunY)}" r="${n(R * 4.5)}" fill="url(#glownear)"/></g>` +
+    `<g transform="translate(${n(f.sunX)} ${n(f.sunY)}) scale(1 ${n(flat)})">` +
+    `<mask id="sunfeather"><circle r="${n(R * 1.04)}" fill="url(#feather)"/></mask>` +
+    `<circle r="${n(R * 1.04)}" fill="url(#disc)"/>` +
+    // The lighter patch fades as the sun sets: with the darker lower edge it would shade it like a ball.
+    `<circle r="${n(R)}" fill="url(#lift)" opacity="${n(0.25 + 0.75 * daylight)}"/>` +
+    (low > 0 ? `<circle r="${n(R * 1.04)}" fill="url(#extinct)" mask="url(#sunfeather)" opacity="${n(0.22 * low)}"/>` : '') +
+    `</g>`
 
   // Clouds: three passes of one heap (shadowed underside, the body lit puff by
   // puff, a soft highlight towards the sun), with a faint halo for a soft edge.
@@ -365,27 +366,26 @@ export const sceneSvg = (fill: number): string => {
     `<stop offset="0" stop-color="${f.skyTop}"/><stop offset="0.5" stop-color="${f.skyMid}"/>`,
     `<stop offset="0.68" stop-color="${f.skyWarm}"/><stop offset="0.8" stop-color="${f.skyBottom}"/>`,
     `</linearGradient>`,
-    `<radialGradient id="corona">`,
-    `<stop offset="0.2" stop-color="${f.sun}" stop-opacity="0.85"/><stop offset="0.3" stop-color="${f.sun}" stop-opacity="0.5"/>`,
-    `<stop offset="0.45" stop-color="${f.sun}" stop-opacity="0.22"/><stop offset="0.68" stop-color="${f.sun}" stop-opacity="0.07"/>`,
-    `<stop offset="1" stop-color="${f.sun}" stop-opacity="0"/>`,
+    `<radialGradient id="glownear">${bell(glowNear, 1, 0.26)}</radialGradient>`,
+    `<radialGradient id="glowfar">${bell(glowFar, 0.6, 0.5)}</radialGradient>`,
+    // One warm colour, fading out over the outer few percent for a soft edge.
+    `<radialGradient id="disc">`,
+    `<stop offset="0" stop-color="${disc}"/><stop offset="0.86" stop-color="${mixColor(disc, limb, 0.6)}"/>`,
+    `<stop offset="0.93" stop-color="${limb}"/><stop offset="1" stop-color="${limb}" stop-opacity="0"/>`,
     `</radialGradient>`,
-    `<radialGradient id="bloom">`,
-    `<stop offset="0" stop-color="${mixColor(f.sun, '#fff8e0', 0.5)}" stop-opacity="0.35"/>`,
-    `<stop offset="0.4" stop-color="${mixColor(f.sun, '#fff8e0', 0.5)}" stop-opacity="0.12"/>`,
-    `<stop offset="1" stop-color="${f.sun}" stop-opacity="0"/>`,
+    // The faint lighter patch, off centre.
+    `<radialGradient id="lift" cx="0.38" cy="0.36" r="0.6">`,
+    `<stop offset="0" stop-color="${lift}" stop-opacity="0.45"/><stop offset="1" stop-color="${lift}" stop-opacity="0"/>`,
     `</radialGradient>`,
-    `<radialGradient id="disc" cx="0.47" cy="0.45" r="0.55">`,
-    `<stop offset="0" stop-color="${heart}"/><stop offset="0.55" stop-color="${mixColor(heart, f.sun, 0.4)}"/>`,
-    `<stop offset="0.86" stop-color="${f.sun}"/><stop offset="1" stop-color="${rim}"/>`,
-    `</radialGradient>`,
+    // Low in the sky, more air dims and reddens the lower edge.
+    `<radialGradient id="feather"><stop offset="0.82" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>`,
+    `<linearGradient id="extinct" x1="0" y1="0" x2="0" y2="1">`,
+    `<stop offset="0.35" stop-color="${limb}" stop-opacity="0"/><stop offset="1" stop-color="${mixColor(limb, '#8a2a24', 0.4)}"/>`,
+    `</linearGradient>`,
     `<radialGradient id="streak">`,
     `<stop offset="0" stop-color="${mixColor(f.sun, '#ffe6b0', 0.4)}" stop-opacity="0.7"/>`,
     `<stop offset="0.5" stop-color="${f.sun}" stop-opacity="0.18"/><stop offset="1" stop-color="${f.sun}" stop-opacity="0"/>`,
     `</radialGradient>`,
-    `<linearGradient id="ray" x1="0" y1="0" x2="1" y2="0">`,
-    `<stop offset="0" stop-color="#fffbe6" stop-opacity="0.3"/><stop offset="1" stop-color="#fffbe6" stop-opacity="0"/>`,
-    `</linearGradient>`,
     // Spans a whole cloud in its own coordinates, so the light falls across the heap, not puff by puff.
     `<linearGradient id="cloudg" gradientUnits="userSpaceOnUse" x1="0" y1="-120" x2="0" y2="22">`,
     `<stop offset="0.2" stop-color="${cloudTopTone}"/><stop offset="1" stop-color="${mixColor(f.cloud, cloudUnder, 0.6 + 0.3 * low)}"/>`,
@@ -451,7 +451,7 @@ export const sceneSvg = (fill: number): string => {
     fireflies,
     `<!-- mood -->`,
     warmVeil > 0 ? `<rect width="1600" height="1000" fill="url(#warm)" opacity="${n(warmVeil)}"/>` : '',
-    // A still red edge at 90%; the pulse that asks for attention is in the bar.
+    // A still red edge at 90%, matched by a still red halo behind the bar sun.
     urgent ? `<rect width="1600" height="1000" fill="url(#edge)" opacity="0.8"/>` : '',
     `<rect class="veil" width="1600" height="1000" fill="#0b0f22"/>`,
     ].join('')),
@@ -461,34 +461,55 @@ export const sceneSvg = (fill: number): string => {
 
 // The small sun in the bar above the prompt: it sinks towards its horizon as
 // the context fills and takes the sky's colour for the moment. It holds still
-// until 90%, when a soft red halo pulses behind it. That pulse is the one
-// thing in the mod that moves, and it is small enough to cost next to nothing.
+// and from 90% a red halo sits behind it. The halo is still on purpose: a
+// pulse, even a stepped one, kept the app redrawing the frosted glass over the
+// sky (about 40% of a core smooth, 16% stepped, measured on 6 Dec 2026).
 export const barSunSvg = (fill: number): string => {
   const f = frameAt(fill)
   const p = clamp(fill)
   const urgent = fill >= 0.9
-  const cy = 4.5 + p * 8
-  const heart = mixColor(f.sun, '#fffef6', 0.5 * daylightAt(p) + 0.1)
+  const cy = 6 + p * 10
+  const daylight = daylightAt(p)
+  const disc = mixColor(f.sun, '#ffd64d', 0.7 * daylight)
+  const lift = mixColor(disc, mixColor('#ffd9a0', '#fff3c0', daylight), 0.8)
 
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 16" width="20" height="16">`,
-    urgent
-      ? `<style>.pulse { animation: pulse 3.5s ease-in-out infinite alternate; } ` +
-        `@keyframes pulse { from { opacity: 0.25; } to { opacity: 0.9; } } ` +
-        `@media (prefers-reduced-motion: reduce) { .pulse { animation: none; opacity: 0.7; } }</style>`
-      : '',
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 22" width="28" height="22">`,
     `<defs>`,
-    `<radialGradient id="halo"><stop offset="0" stop-color="${f.sun}" stop-opacity="0.55"/><stop offset="1" stop-color="${f.sun}" stop-opacity="0"/></radialGradient>`,
+    `<radialGradient id="halo"><stop offset="0" stop-color="${f.sun}" stop-opacity="0.6"/><stop offset="1" stop-color="${f.sun}" stop-opacity="0"/></radialGradient>`,
     `<radialGradient id="alarm"><stop offset="0.3" stop-color="#d0463b" stop-opacity="0.9"/><stop offset="1" stop-color="#d0463b" stop-opacity="0"/></radialGradient>`,
-    `<radialGradient id="body" cx="0.45" cy="0.4" r="0.6"><stop offset="0" stop-color="${heart}"/><stop offset="1" stop-color="${f.sun}"/></radialGradient>`,
-    `<clipPath id="above"><rect width="20" height="12.5"/></clipPath>`,
+    // The sky's sun in small: one golden colour, a soft edge and a faint lighter patch off centre.
+    `<radialGradient id="body"><stop offset="0" stop-color="${disc}"/><stop offset="0.86" stop-color="${disc}"/><stop offset="1" stop-color="${disc}" stop-opacity="0"/></radialGradient>`,
+    `<radialGradient id="lift" cx="0.38" cy="0.36" r="0.6"><stop offset="0" stop-color="${lift}" stop-opacity="0.5"/><stop offset="1" stop-color="${lift}" stop-opacity="0"/></radialGradient>`,
+    `<clipPath id="above"><rect width="28" height="17"/></clipPath>`,
     `</defs>`,
-    urgent ? `<circle class="pulse" cx="10" cy="${n(cy)}" r="8" fill="url(#alarm)"/>` : '',
+    urgent ? `<circle cx="14" cy="${n(cy)}" r="11" fill="url(#alarm)" opacity="0.75"/>` : '',
     `<g clip-path="url(#above)">`,
-    `<circle cx="10" cy="${n(cy)}" r="6.5" fill="url(#halo)"/>`,
-    `<circle cx="10" cy="${n(cy)}" r="3.4" fill="url(#body)"/>`,
+    `<circle cx="14" cy="${n(cy)}" r="9" fill="url(#halo)"/>`,
+    `<circle cx="14" cy="${n(cy)}" r="5.6" fill="url(#body)"/>`,
+    `<circle cx="14" cy="${n(cy)}" r="5" fill="url(#lift)"/>`,
     `</g>`,
-    `<path d="M2 12.5 H18" stroke="${f.hillNear}" stroke-width="1.2" stroke-linecap="round"/>`,
+    `<path d="M3 17 H25" stroke="${f.hillNear}" stroke-width="1.4" stroke-linecap="round"/>`,
+    `</svg>`,
+  ].join('')
+}
+
+// The soft glow behind the bar's sun and dots: the sky's sun colour, brightest
+// at the sun and fading out along the dots. Still; it changes with the stage.
+export const GLOW_W = 150
+
+export const barGlowSvg = (fill: number): string => {
+  const f = frameAt(fill)
+  const strength = 0.42 + 0.2 * clamp((fill - 0.5) / 0.4)
+
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${GLOW_W} 22" width="${GLOW_W}" height="22">`,
+    `<defs><radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="14" cy="11" r="${GLOW_W - 6}" gradientTransform="translate(14 11) scale(1 0.16) translate(-14 -11)">`,
+    `<stop offset="0" stop-color="${f.sun}" stop-opacity="${n(strength)}"/>`,
+    `<stop offset="0.35" stop-color="${f.sun}" stop-opacity="${n(strength * 0.45)}"/>`,
+    `<stop offset="1" stop-color="${f.sun}" stop-opacity="0"/>`,
+    `</radialGradient></defs>`,
+    `<rect width="${GLOW_W}" height="22" fill="url(#glow)"/>`,
     `</svg>`,
   ].join('')
 }

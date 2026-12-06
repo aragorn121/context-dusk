@@ -3,7 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Category, Reading } from '../types'
 import { gaugeSvg, paceSvg } from './gauge'
-import { barSunSvg, sceneSvg } from './scene'
+import { barGlowSvg, barSunSvg, GLOW_W, sceneSvg } from './scene'
 
 const PLUGIN = 'context-dusk'
 const PANE = 'context-dusk'
@@ -347,10 +347,24 @@ export const register: Register = (on, options) => {
 
     return (
       <Box flexDirection="row" gap={1}>
-        {e.surface !== 'terminal' && Svg !== undefined && (
-          <Svg source={barSunSvg(fill)} alt={`${stage.name} sun`} width={20} height={16} />
+        {e.surface === 'desktop' && Svg !== undefined ? (
+          // A soft glow in the sky's sun colour behind the sun and the dots, so
+          // the stage reads at a glance. A still gradient, drawn only when the bar is.
+          <Box position="relative" flexDirection="row" gap={1} alignItems="center">
+            <Box position="absolute" top={0} left={0}>
+              <Svg source={barGlowSvg(fill)} alt="" width={GLOW_W} height={22} />
+            </Box>
+            <Svg source={barSunSvg(fill)} alt={`${stage.name} sun`} width={28} height={22} />
+            <Text color={stage.color}>{dots(fill)}</Text>
+          </Box>
+        ) : (
+          <>
+            {e.surface !== 'terminal' && Svg !== undefined && (
+              <Svg source={barSunSvg(fill)} alt={`${stage.name} sun`} width={28} height={22} />
+            )}
+            <Text color={stage.color}>{dots(fill)}</Text>
+          </>
         )}
-        <Text color={stage.color}>{dots(fill)}</Text>
         <Text tabular>
           {k(r.tokens)} / {k(compactPoint(r))} · {pct(r)}%
           {!isNarrow && left !== null ? ` · ~${left.turns} turns left` : ''}

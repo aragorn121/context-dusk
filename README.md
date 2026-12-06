@@ -3,7 +3,7 @@
 A Claude Code mod that shows how full your session's context is, so you can see when it's time to wrap up before auto-compact kicks in.
 
 - **The sky behind the chat** moves from morning to night as the context fills. Morning is calm and sunny, afternoon warms up, sunset arrives at 80%, and by 90% it's dusk with a red glow at the edges. The sky holds still and changes only as the context grows. It's drawn behind every panel, so anything moving in it would make the app redraw the whole window; a still sky costs next to nothing. The sun keeps to the right edge and the moon to the left, so you see them in a narrow window too.
-- **A bar above the prompt** starts with a small sun that sinks towards its horizon as the context fills, then shows tokens used, how far along the way to auto-compact you are, roughly how many turns are left, and the current stage. From 90% a soft red halo pulses behind the sun: the only thing in the mod that moves, and it stops if your system asks for reduced motion.
+- **A bar above the prompt** starts with a small sun that sinks towards its horizon as the context fills, then shows tokens used, how far along the way to auto-compact you are, roughly how many turns are left, and the current stage. A soft glow in the sun's colour sits behind the sun and the dots, and from 90% a red halo joins it. Nothing in the mod moves: a pulse here measured at around 40% of a CPU core at dusk, because every change made the app redraw the frosted glass over the sky.
 - **A side panel** (`/context-dusk`) has the detail: room left before auto-compact, a bar that separates your conversation (which grows) from the fixed overhead every session starts with, a cautious turns-left estimate, and when the session last compacted.
 - **A warning at 80% and 90%**, shown once each, with a Checkpoint button that asks Claude to save the session's state before you end or compact.
 
@@ -36,7 +36,7 @@ For example: `Put decisions in docs/DECISIONS.md and next steps in TODO.md.`
 | Morning | under 50% | Blue sky, high sun |
 | Afternoon | 50% to 80% | Warmer light, lower sun |
 | Sunset | 80% to 90% | Orange sky, trees in silhouette, first warning |
-| Dusk | 90% and up | Night sky, stars, red edge, the bar sun pulsing, second warning |
+| Dusk | 90% and up | Night sky, stars, red edge, a red halo behind the bar sun, second warning |
 
 The percentage is measured against the point where auto-compact actually fires, read live from Claude Code after every turn. Change the auto-compact setting (400K, 500K, 1M or Auto) and the stages and warnings follow it on the next turn, with nothing to edit here. The scene adapts to dark mode.
 
