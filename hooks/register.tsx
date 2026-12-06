@@ -3,7 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Category, Reading } from '../types'
 import { gaugeSvg, paceSvg } from './gauge'
-import { sceneSvg } from './scene'
+import { barSunSvg, sceneSvg } from './scene'
 
 const PLUGIN = 'context-dusk'
 const PANE = 'context-dusk'
@@ -323,16 +323,13 @@ export const register: Register = (on, options) => {
     const fill = r === null ? 0 : Math.round(fillOf(r) * 100) / 100
     const stage = stageOf(fill)
 
-    // The clock keeps the breath in step when the sky redraws.
-    const now = await $.clock.now()
-
-    return <Svg source={sceneSvg(fill, now)} alt={`${stage.name} sky: context ${Math.round(fill * 100)}% full`} isInteractive />
+    return <Svg source={sceneSvg(fill)} alt={`${stage.name} sky: context ${Math.round(fill * 100)}% full`} isInteractive />
   })
 
   // The bar above the message box.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey) return next(e)
-    const { Box, Text, Button } = $.ui.resolve(e)
+    const { Box, Text, Button, Svg } = $.ui.resolve(e)
     const r = await read($, reading)
 
     if (r === null) {
@@ -350,6 +347,9 @@ export const register: Register = (on, options) => {
 
     return (
       <Box flexDirection="row" gap={1}>
+        {e.surface !== 'terminal' && Svg !== undefined && (
+          <Svg source={barSunSvg(fill)} alt={`${stage.name} sun`} width={20} height={16} />
+        )}
         <Text color={stage.color}>{dots(fill)}</Text>
         <Text tabular>
           {k(r.tokens)} / {k(compactPoint(r))} · {pct(r)}%

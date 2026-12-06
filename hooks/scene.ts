@@ -25,37 +25,37 @@ const FRAMES: Frame[] = [
   {
     at: 0,
     skyTop: '#4ea4e3', skyMid: '#9fd2f2', skyWarm: '#eaf6f4', skyBottom: '#fff0c4',
-    sunX: 1330, sunY: 190, sunR: 60, sun: '#fff3a8', glow: 0.8,
+    sunX: 1330, sunY: 240, sunR: 42, sun: '#fff3a8', glow: 0.8,
     hillFar: '#97cc84', hillNear: '#62ab62', cloud: '#ffffff', cloudOpacity: 0.95,
   },
   {
     at: 0.5,
     skyTop: '#3f95d8', skyMid: '#97cbec', skyWarm: '#fdf3dc', skyBottom: '#ffdc94',
-    sunX: 1265, sunY: 430, sunR: 64, sun: '#ffd85a', glow: 0.85,
+    sunX: 1265, sunY: 430, sunR: 45, sun: '#ffd85a', glow: 0.85,
     hillFar: '#a9d378', hillNear: '#74b356', cloud: '#fff8ea', cloudOpacity: 0.93,
   },
   {
     at: 0.74,
     skyTop: '#4a8fd0', skyMid: '#a3cbe6', skyWarm: '#ffe6bf', skyBottom: '#ffb868',
-    sunX: 1230, sunY: 590, sunR: 70, sun: '#ffb340', glow: 0.9,
+    sunX: 1230, sunY: 590, sunR: 49, sun: '#ffb340', glow: 0.9,
     hillFar: '#bccb5e', hillNear: '#8eae48', cloud: '#ffe7c4', cloudOpacity: 0.9,
   },
   {
     at: 0.8,
     skyTop: '#3c3f8f', skyMid: '#b65f7e', skyWarm: '#ff9a5c', skyBottom: '#ffc172',
-    sunX: 1200, sunY: 690, sunR: 86, sun: '#ff6a2a', glow: 1,
+    sunX: 1200, sunY: 690, sunR: 60, sun: '#ff6a2a', glow: 1,
     hillFar: '#5a3a5c', hillNear: '#2e2238', cloud: '#f7a48a', cloudOpacity: 0.8,
   },
   {
     at: 0.9,
     skyTop: '#161b44', skyMid: '#35295a', skyWarm: '#7a3150', skyBottom: '#c0473a',
-    sunX: 1180, sunY: 800, sunR: 84, sun: '#c4452f', glow: 0.35,
+    sunX: 1180, sunY: 800, sunR: 59, sun: '#c4452f', glow: 0.35,
     hillFar: '#271f3c', hillNear: '#171326', cloud: '#3e3258', cloudOpacity: 0.2,
   },
   {
     at: 1,
     skyTop: '#0a0e26', skyMid: '#1b1a3e', skyWarm: '#3a1e3e', skyBottom: '#7a2a35',
-    sunX: 1170, sunY: 900, sunR: 84, sun: '#a5352a', glow: 0.12,
+    sunX: 1170, sunY: 900, sunR: 59, sun: '#a5352a', glow: 0.12,
     hillFar: '#1d1830', hillNear: '#120f1e', cloud: '#2c2546', cloudOpacity: 0.1,
   },
 ]
@@ -120,11 +120,9 @@ const STARS: [number, number, number][] = (() => {
 })()
 
 const n = (x: number) => x.toFixed(1)
-// A time in seconds, exact to the tick (n would round 0.125 to 0.1).
-const sec = (x: number) => `${+x.toFixed(4)}s`
 
 // Sun rays at uneven angles, lengths and widths: light through haze, not
-// spokes. They stay still; the glow behind them breathes.
+// spokes.
 const RAYS: [number, number, number][] = (() => {
   const rand = rng(31)
   const out: [number, number, number][] = []
@@ -165,7 +163,7 @@ const cloudPuffs = (seed: number): string => {
   out.push([peak + (rand() - 0.5) * 24, -82 - rand() * 12, 30 + rand() * 8])
   // Small puffs on the upper rim of each, so the outline is cauliflower
   // rather than smooth. Shapes, not a noise filter: a filter is worked out
-  // again every time the cloud steps, which is what made the sky heavy.
+  // again on every redraw, which is what made the sky heavy.
   for (const [x, y, r] of out.slice()) {
     for (let k = 0; k < 2; k++) {
       const a = -Math.PI * (0.15 + rand() * 0.7)
@@ -218,31 +216,25 @@ const CLOUDS: [number, number, number, number][] = [
   [760, 120, 0.9, 11],
 ]
 
-// One shared beat. Every moving part changes only on a tick of the beat,
-// BEAT times a second, so the sky redraws at most twice a second.
-export const BEAT = 2
-const onBeat = (seconds: number) => Math.round(seconds * BEAT) / BEAT
-// A stepped timing for a keyframe segment of `seconds`, changing every `ticks` ticks.
-const steps = (seconds: number, ticks = 1) => `steps(${Math.max(1, Math.round((seconds * BEAT) / ticks))})`
-// One breath: six a minute, the pace of slow, relaxed breathing. Everything
-// that moves follows it: the sun's glow swells, the near trees lean, stars
-// and fireflies brighten and fade.
-export const BREATH = 10
-const HALF = BREATH / 2
-// How long the breeze takes to cross from the left edge to the right, in
-// seconds: each tree leans a little after the ones to its left.
-const BREEZE = 2
+// The sky is still. It is drawn behind every panel, which frosts it, so
+// anything in it that moves makes the app redraw and re-blur the whole
+// window: even a slow breath kept a core busy. It redraws only when the
+// context grows a whole percent; the one part that moves is the bar's small sun.
 
 const FIREFLIES: [number, number][] = [
   [70, 850], [150, 830], [210, 870], [120, 905], [1480, 840], [1545, 860], [1430, 880], [1500, 915],
 ]
 
-// `now` (milliseconds) keeps the breath in step across redraws, rather than
-// every percent starting it over.
-export const sceneSvg = (fill: number, now = 0): string => {
+// One layer of the sky, filling the window. The layers share a scale, so the
+// horizon lines up across them; they differ only in which side stays in view
+// when a narrow window crops the sides. The landscape keeps its middle, the
+// sun keeps the right edge and the moon the left, so both stay in sight.
+const layer = (side: 'xMin' | 'xMid' | 'xMax', body: string) =>
+  body === '' ? '' : `<svg width="100%" height="100%" viewBox="0 0 1600 1000" preserveAspectRatio="${side}YMid slice">${body}</svg>`
+
+export const sceneSvg = (fill: number): string => {
   const f = frameAt(fill)
   const p = clamp(fill, 0, 1.2)
-  const t = now / 1000
   const stars = clamp((p - 0.87) / 0.1)
   const warmVeil = p >= 0.8 && p < 0.9 ? 0.05 : 0
   const urgent = p >= 0.9
@@ -252,13 +244,6 @@ export const sceneSvg = (fill: number, now = 0): string => {
   const low = clamp((p - 0.55) / 0.27)
   const sunlit = clamp((0.78 - p) / 0.2) * 0.55
   const flies = clamp((p - 0.86) / 0.06)
-  // A negative delay that places a looping animation where it would be now.
-  // It lands on a tick, so the part keeps to the shared beat.
-  const at = (dur: number, offset: number) => `-${sec(onBeat((((t + offset) % dur) + dur) % dur) % dur)}`
-
-  // Every breathing part starts from the same moment, so they swell together.
-  const breath = `style="animation-delay:${at(BREATH, 0)}"`
-
   // Sun: limb-darkened disc, a corona that falls off smoothly, a wide bloom,
   // soft rays by day and a band of light along the horizon as it sets.
   const heart = mixColor(f.sun, '#fffef6', 0.75 * daylight + 0.15)
@@ -275,12 +260,12 @@ export const sceneSvg = (fill: number, now = 0): string => {
     RAYS.map(([a, l, w]) => ray(a, l, w)).join('') +
     `</g></g>`
   const streak = low <= 0 ? '' :
-    `<g opacity="${n(low * clamp((0.95 - p) / 0.1))}"><ellipse class="breathe" ${breath} cx="${n(f.sunX)}" cy="${n(f.sunY + 10)}" rx="${n(f.sunR * 10)}" ry="${n(f.sunR * 0.9)}" fill="url(#streak)"/></g>`
+    `<g opacity="${n(low * clamp((0.95 - p) / 0.1))}"><ellipse cx="${n(f.sunX)}" cy="${n(f.sunY + 10)}" rx="${n(f.sunR * 13)}" ry="${n(f.sunR * 0.9)}" fill="url(#streak)"/></g>`
   const sunMarkup =
-    `<g opacity="${n(f.glow)}"><circle class="breathe" ${breath} cx="${n(f.sunX)}" cy="${n(f.sunY)}" r="${n(f.sunR * 9)}" fill="url(#bloom)"/></g>` +
+    `<g opacity="${n(f.glow)}"><circle cx="${n(f.sunX)}" cy="${n(f.sunY)}" r="${n(f.sunR * 9)}" fill="url(#bloom)"/></g>` +
     streak +
     rays +
-    `<g opacity="${n(f.glow)}"><circle class="breathe" ${breath} cx="${n(f.sunX)}" cy="${n(f.sunY)}" r="${n(f.sunR * 3.4)}" fill="url(#corona)"/></g>` +
+    `<g opacity="${n(f.glow)}"><circle cx="${n(f.sunX)}" cy="${n(f.sunY)}" r="${n(f.sunR * 3.4)}" fill="url(#corona)"/></g>` +
     `<g transform="translate(${n(f.sunX)} ${n(f.sunY)}) scale(1 ${n(flat)})"><circle r="${n(f.sunR)}" fill="url(#disc)"/></g>`
 
   // Clouds: three passes of one heap (shadowed underside, the body lit puff by
@@ -320,23 +305,18 @@ export const sceneSvg = (fill: number, now = 0): string => {
   const tree = (x: number, base: number, s: number, isNear: boolean, shape: number, hasTrunk = true) => {
     const color = isNear ? treeNear : treeFar
     const lift = hasTrunk ? '' : ' transform="translate(0 30)"'
-    // Near crowns lean on the breath, each a little after the one to its
-    // left, so a breeze seems to pass across the hill.
-    const sway = isNear
-      ? ` class="sway" style="animation-delay:${at(BREATH, -(x / 1600) * BREEZE)}"`
-      : ''
 
     return (
       `<g transform="translate(${x} ${base}) scale(${s})">` +
       `<ellipse cx="-8" cy="2" rx="${hasTrunk ? 24 : 20}" ry="4" fill="url(#gshade)"/>` +
       (hasTrunk ? `<use href="#trunk" fill="${mixColor(color, '#2a1d12', 0.45)}"/>` : '') +
-      `<g${sway}><g${lift}>` +
+      `<g${lift}>` +
       `<use href="#cr${shape}" fill="${mixColor(color, '#0e1a12', 0.3)}" transform="translate(-2 3)"/>` +
       `<use href="#cr${shape}" fill="url(#${isNear ? 'leafnear' : 'leaffar'})"/>` +
       (sunlit > 0
         ? `<use href="#cr${shape}" fill="url(#${isNear ? 'litnear' : 'litfar'})" opacity="${n(sunlit * 0.95)}"/>`
         : '') +
-      `</g></g>` +
+      `</g>` +
       `<use href="#tuft${shape % 2}" fill="${isNear ? grassNear : grassFar}"/>` +
       `</g>`
     )
@@ -354,45 +334,31 @@ export const sceneSvg = (fill: number, now = 0): string => {
   const hillLight = landLight <= 0 ? '' : `<path d="${FAR_HILL}" fill="url(#hilllight)" opacity="${n(0.5 * landLight)}"/>`
   const hillDistant = mixColor(f.hillFar, f.skyMid, 0.55)
 
-  // Night: a thin crescent moon, stars that brighten and fade on the breath.
+  // Night: a thin crescent moon and stars.
   const moon = stars <= 0 ? '' :
     `<g opacity="${n(stars)}">` +
     `<circle cx="300" cy="170" r="110" fill="url(#moonglow)"/>` +
     `<mask id="crescent"><rect width="1600" height="1000" fill="#000"/><circle cx="300" cy="170" r="34" fill="#fff"/><circle cx="316" cy="160" r="30" fill="#000"/></mask>` +
     `<rect width="1600" height="1000" fill="#f6efd6" mask="url(#crescent)"/></g>`
-  // The fade-in sits on the group: the twinkle animates each star's own opacity.
   const starMarkup = stars <= 0 ? '' :
     `<g opacity="${n(stars)}">` +
     STARS.map(
       ([x, y, r], i) =>
-        `<circle class="star" style="animation-delay:${at(BREATH, (i % 4) * (BREATH / 4))}" cx="${x}" cy="${y}" r="${r}" fill="#fff8e7" fill-opacity="${n(0.55 + (i % 3) * 0.15)}"/>`,
+        `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff8e7" fill-opacity="${n(0.55 + (i % 3) * 0.15)}"/>`,
     ).join('') +
     `</g>`
   const fireflies = flies <= 0 ? '' :
     `<g opacity="${n(flies)}">` +
     FIREFLIES.map(([x, y], i) =>
-      `<g class="fly-dot" style="animation-duration:${sec(BREATH * (2 + (i % 4) * 0.5))};animation-delay:${at(BREATH * (2 + (i % 4) * 0.5), i * 3.5)};animation-timing-function:${steps((BREATH * (2 + (i % 4) * 0.5)) / 2)}"><circle class="blink" style="animation-delay:${at(BREATH, i * 1.5)}" cx="${x}" cy="${y}" r="7" fill="url(#firefly)"/></g>`,
+      `<circle cx="${x}" cy="${y}" r="7" fill="url(#firefly)" opacity="${n(0.45 + (i % 3) * 0.25)}"/>`,
     ).join('') +
     `</g>`
 
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">`,
     `<style>`,
-    // The breath: half a breath in, half out, a small change every tick.
-    `.breathe { animation: breathe ${BREATH}s infinite ${steps(HALF)}; transform-box: fill-box; transform-origin: center; }`,
-    `@keyframes breathe { 0%, 100% { opacity: 0.78; transform: scale(0.97); } 50% { opacity: 1; transform: scale(1.03); } }`,
-    `.sway { animation: sway ${BREATH}s infinite ${steps(HALF)}; transform-box: fill-box; transform-origin: 50% 100%; }`,
-    `@keyframes sway { 0%, 100% { transform: rotate(-0.8deg); } 50% { transform: rotate(1.2deg); } }`,
-    `.star { animation: twinkle ${BREATH}s infinite ${steps(HALF)}; }`,
-    `@keyframes twinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }`,
-    `.fly-dot { animation-name: wander; animation-iteration-count: infinite; animation-direction: alternate; } @keyframes wander { 0% { transform: translate(0, 0); } 50% { transform: translate(14px, -18px); } 100% { transform: translate(-10px, -6px); } }`,
-    `.blink { animation: blink ${BREATH}s infinite ${steps(HALF)}; } @keyframes blink { 0%, 100% { opacity: 0.15; } 50% { opacity: 1; } }`,
-    // The one part meant to be noticed: the red edge at 90%, a little quicker than the breath.
-    `.alarm { animation: alarm 7s infinite ${steps(3.5)}; }`,
-    `@keyframes alarm { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }`,
     `.veil { opacity: 0; }`,
     `@media (prefers-color-scheme: dark) { .veil { opacity: ${n(0.32 * (1 - stars))}; } }`,
-    `@media (prefers-reduced-motion: reduce) { .breathe, .sway, .star, .fly-dot, .blink, .alarm { animation: none; } }`,
     `</style>`,
     `<defs>`,
     `<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">`,
@@ -466,12 +432,12 @@ export const sceneSvg = (fill: number, now = 0): string => {
     `<path id="trunk" d="M-6 4 Q-2.8 2.5 -2.4 -2 L-1.2 -24 L1.2 -24 L2.4 -2 Q2.8 2.5 6 4 Z M-0.6 -16 L-7 -27 L-5.8 -28 L0.4 -19 Z M0.4 -18 L6.5 -30 L7.6 -29 L1.2 -15 Z"/>`,
     `</defs>`,
     `<!-- sky -->`,
-    `<rect width="1600" height="1000" fill="url(#sky)"/>`,
-    starMarkup,
-    moon,
+    layer('xMid', `<rect width="1600" height="1000" fill="url(#sky)"/>` + starMarkup),
+    layer('xMin', moon),
     `<!-- sun -->`,
-    sunMarkup,
+    layer('xMax', sunMarkup),
     `<!-- clouds -->`,
+    layer('xMid', [
     wisps,
     CLOUDS.map(cloud).join(''),
     `<!-- hills -->`,
@@ -485,8 +451,44 @@ export const sceneSvg = (fill: number, now = 0): string => {
     fireflies,
     `<!-- mood -->`,
     warmVeil > 0 ? `<rect width="1600" height="1000" fill="url(#warm)" opacity="${n(warmVeil)}"/>` : '',
-    urgent ? `<rect class="alarm" width="1600" height="1000" fill="url(#edge)"/>` : '',
+    // A still red edge at 90%; the pulse that asks for attention is in the bar.
+    urgent ? `<rect width="1600" height="1000" fill="url(#edge)" opacity="0.8"/>` : '',
     `<rect class="veil" width="1600" height="1000" fill="#0b0f22"/>`,
+    ].join('')),
+    `</svg>`,
+  ].join('')
+}
+
+// The small sun in the bar above the prompt: it sinks towards its horizon as
+// the context fills and takes the sky's colour for the moment. It holds still
+// until 90%, when a soft red halo pulses behind it. That pulse is the one
+// thing in the mod that moves, and it is small enough to cost next to nothing.
+export const barSunSvg = (fill: number): string => {
+  const f = frameAt(fill)
+  const p = clamp(fill)
+  const urgent = fill >= 0.9
+  const cy = 4.5 + p * 8
+  const heart = mixColor(f.sun, '#fffef6', 0.5 * daylightAt(p) + 0.1)
+
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 16" width="20" height="16">`,
+    urgent
+      ? `<style>.pulse { animation: pulse 3.5s ease-in-out infinite alternate; } ` +
+        `@keyframes pulse { from { opacity: 0.25; } to { opacity: 0.9; } } ` +
+        `@media (prefers-reduced-motion: reduce) { .pulse { animation: none; opacity: 0.7; } }</style>`
+      : '',
+    `<defs>`,
+    `<radialGradient id="halo"><stop offset="0" stop-color="${f.sun}" stop-opacity="0.55"/><stop offset="1" stop-color="${f.sun}" stop-opacity="0"/></radialGradient>`,
+    `<radialGradient id="alarm"><stop offset="0.3" stop-color="#d0463b" stop-opacity="0.9"/><stop offset="1" stop-color="#d0463b" stop-opacity="0"/></radialGradient>`,
+    `<radialGradient id="body" cx="0.45" cy="0.4" r="0.6"><stop offset="0" stop-color="${heart}"/><stop offset="1" stop-color="${f.sun}"/></radialGradient>`,
+    `<clipPath id="above"><rect width="20" height="12.5"/></clipPath>`,
+    `</defs>`,
+    urgent ? `<circle class="pulse" cx="10" cy="${n(cy)}" r="8" fill="url(#alarm)"/>` : '',
+    `<g clip-path="url(#above)">`,
+    `<circle cx="10" cy="${n(cy)}" r="6.5" fill="url(#halo)"/>`,
+    `<circle cx="10" cy="${n(cy)}" r="3.4" fill="url(#body)"/>`,
+    `</g>`,
+    `<path d="M2 12.5 H18" stroke="${f.hillNear}" stroke-width="1.2" stroke-linecap="round"/>`,
     `</svg>`,
   ].join('')
 }

@@ -2,8 +2,8 @@
 
 A Claude Code mod that shows how full your session's context is, so you can see when it's time to wrap up before auto-compact kicks in.
 
-- **The sky behind the chat** moves from morning to night as the context fills. Morning is calm and sunny, afternoon warms up, sunset arrives at 80%, and by 90% it's dusk with a soft red pulse at the edges. The scene stays still apart from one slow breath, six a minute: the sun's glow swells and fades, the near trees lean as a breeze passes, and at night the stars and fireflies brighten and fade with it. Nothing crosses the screen, the sky changes at most twice a second, and it's drawn from plain shapes and gradients with no blur or noise filters, which keeps it light on the CPU. Motion stops if your system asks for reduced motion.
-- **A bar above the prompt** shows tokens used, how far along the way to auto-compact you are, roughly how many turns are left, and the current stage.
+- **The sky behind the chat** moves from morning to night as the context fills. Morning is calm and sunny, afternoon warms up, sunset arrives at 80%, and by 90% it's dusk with a red glow at the edges. The sky holds still and changes only as the context grows. It's drawn behind every panel, so anything moving in it would make the app redraw the whole window; a still sky costs next to nothing. The sun keeps to the right edge and the moon to the left, so you see them in a narrow window too.
+- **A bar above the prompt** starts with a small sun that sinks towards its horizon as the context fills, then shows tokens used, how far along the way to auto-compact you are, roughly how many turns are left, and the current stage. From 90% a soft red halo pulses behind the sun: the only thing in the mod that moves, and it stops if your system asks for reduced motion.
 - **A side panel** (`/context-dusk`) has the detail: room left before auto-compact, a bar that separates your conversation (which grows) from the fixed overhead every session starts with, a cautious turns-left estimate, and when the session last compacted.
 - **A warning at 80% and 90%**, shown once each, with a Checkpoint button that asks Claude to save the session's state before you end or compact.
 
@@ -33,16 +33,16 @@ For example: `Put decisions in docs/DECISIONS.md and next steps in TODO.md.`
 
 | Stage | Context used | What you see |
 | --- | --- | --- |
-| Morning | under 50% | Blue sky, the sun's glow breathing |
+| Morning | under 50% | Blue sky, high sun |
 | Afternoon | 50% to 80% | Warmer light, lower sun |
 | Sunset | 80% to 90% | Orange sky, trees in silhouette, first warning |
-| Dusk | 90% and up | Night sky, stars, red edge pulse, second warning |
+| Dusk | 90% and up | Night sky, stars, red edge, the bar sun pulsing, second warning |
 
-The percentage is measured against the point where auto-compact actually fires, read live from Claude Code after every turn. Change the auto-compact setting (400K, 500K, 1M or Auto) and the stages and warnings follow it on the next turn, with nothing to edit here. The scene respects reduced motion and adapts to dark mode.
+The percentage is measured against the point where auto-compact actually fires, read live from Claude Code after every turn. Change the auto-compact setting (400K, 500K, 1M or Auto) and the stages and warnings follow it on the next turn, with nothing to edit here. The scene adapts to dark mode.
 
 ## Changing the mod
 
-The easiest way is to ask Claude Code. Start a session, name the mod and its folder, and say what you want, for example: "Change the context-dusk mod in `~/.claude/mods/context-dusk`: make the breath slower." Claude then:
+The easiest way is to ask Claude Code. Start a session, name the mod and its folder, and say what you want, for example: "Change the context-dusk mod in `~/.claude/mods/context-dusk`: make the sun a little smaller." Claude then:
 
 1. Edits the files and runs the tests with `claude plugin test .`.
 2. Raises the version in `.claude-plugin/plugin.json` (0.7.1 to 0.7.2 for a small change). The installer only picks up a new version.
