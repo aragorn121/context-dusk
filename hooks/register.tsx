@@ -3,7 +3,8 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Category, Reading } from '../types'
 import { gaugeSvg, paceSvg } from './gauge'
-import { barGlowSvg, barSunSvg, GLOW_W, sceneSvg } from './scene'
+import { barGlowSvg, barSunSvg, GLOW_W, inMood, pastel, sceneSvg } from './scene'
+import type { Mood } from './scene'
 
 const PLUGIN = 'context-dusk'
 const PANE = 'context-dusk'
@@ -263,6 +264,13 @@ const warn = async ($: EngineInterface, r: Reading) => {
 
 export const register: Register = (on, options) => {
   const instructions = typeof options?.checkpointInstructions === 'string' ? options.checkpointInstructions : ''
+  // Mood: Vivid (the default) or Calm, the same palette repainted in pastels.
+  const mood: Mood = String(options?.mood ?? '').toLowerCase() === 'calm' ? 'calm' : 'vivid'
+  const stageIn = (fill: number): Stage => {
+    const s = stageOf(fill)
+
+    return mood === 'calm' ? { ...s, color: pastel(s.color, fill, true) } : s
+  }
 
   on('session.start', async ($, e, next) => {
     const started = await next(e)
@@ -321,9 +329,9 @@ export const register: Register = (on, options) => {
     const r = await read($, reading)
     // Whole percents, so the sky redraws once per percent and no more.
     const fill = r === null ? 0 : Math.round(fillOf(r) * 100) / 100
-    const stage = stageOf(fill)
+    const stage = stageIn(fill)
 
-    return <Svg source={sceneSvg(fill)} alt={`${stage.name} sky: context ${Math.round(fill * 100)}% full`} isInteractive />
+    return <Svg source={sceneSvg(fill, mood)} alt={`${stage.name} sky: context ${Math.round(fill * 100)}% full`} isInteractive />
   })
 
   // The bar above the message box.
@@ -341,7 +349,7 @@ export const register: Register = (on, options) => {
     }
 
     const fill = fillOf(r)
-    const stage = stageOf(fill)
+    const stage = stageIn(fill)
     const left = turnsLeft(r)
     const isNarrow = (e.props.bodyColumns ?? 80) < 60
 
@@ -352,15 +360,15 @@ export const register: Register = (on, options) => {
           // the stage reads at a glance. A still gradient, drawn only when the bar is.
           <Box position="relative" flexDirection="row" gap={1} alignItems="center">
             <Box position="absolute" top={0} left={0}>
-              <Svg source={barGlowSvg(fill)} alt="" width={GLOW_W} height={22} />
+              <Svg source={barGlowSvg(fill, mood)} alt="" width={GLOW_W} height={22} />
             </Box>
-            <Svg source={barSunSvg(fill)} alt={`${stage.name} sun`} width={28} height={22} />
+            <Svg source={barSunSvg(fill, mood)} alt={`${stage.name} sun`} width={28} height={22} />
             <Text color={stage.color}>{dots(fill)}</Text>
           </Box>
         ) : (
           <>
             {e.surface !== 'terminal' && Svg !== undefined && (
-              <Svg source={barSunSvg(fill)} alt={`${stage.name} sun`} width={28} height={22} />
+              <Svg source={barSunSvg(fill, mood)} alt={`${stage.name} sun`} width={28} height={22} />
             )}
             <Text color={stage.color}>{dots(fill)}</Text>
           </>
@@ -399,7 +407,7 @@ export const register: Register = (on, options) => {
     }
 
     const fill = fillOf(r)
-    const stage = stageOf(fill)
+    const stage = stageIn(fill)
 
     const bar = (width: number) => {
       const c = barCells(r, width)
@@ -420,7 +428,7 @@ export const register: Register = (on, options) => {
     const { conversation, overhead, parts } = split(r)
     const gauge = (isCompact: boolean, size: number) => (
       <Svg
-        source={gaugeSvg({
+        source={inMood(gaugeSvg({
           conversation: conversation / r.limit,
           overhead: overhead / r.limit,
           reserve: reserve(r) / r.limit,
@@ -430,7 +438,7 @@ export const register: Register = (on, options) => {
           note: 'before auto-compact',
           size,
           isCompact,
-        })}
+        }), mood, fill, true)}
         alt={`Context ${pct(r)}% full, ${kk(roomLeft(r))} left before auto-compact. ${stage.name}: ${stage.status}.`}
       />
     )
@@ -564,7 +572,7 @@ export const register: Register = (on, options) => {
               </Text>
               {deltas.length > 1 && (
                 <Svg
-                  source={paceSvg(deltas.slice(-12), stage.color, Math.max(160, Math.min(300, columns * 7)))}
+                  source={inMood(paceSvg(deltas.slice(-12), stage.color, Math.max(160, Math.min(300, columns * 7))), mood, fill, true)}
                   alt={`Growth over the last ${Math.min(12, deltas.length)} turns`}
                 />
               )}

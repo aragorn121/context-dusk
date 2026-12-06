@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { barCells, sourcesOf, split, toolLabel, turnsLeft } from '../hooks/register'
-import { barSunSvg, sceneSvg } from '../hooks/scene'
+import { barGlowSvg, barSunSvg, pastel, sceneSvg } from '../hooks/scene'
 
 const usageAt = (tokens: number, size = 400_000, at = 387_000) => ({
   value: {
@@ -319,4 +319,53 @@ test('Checkpoint uses the instructions set for the mod', { options: { checkpoint
   const sent = await pressCheckpoint($, on)
   expect(sent[0]).toContain("isn't written down yet. Put decisions in NOTES.md. Then tell me")
   expect(sent[0].includes('AGENTS.md')).toBe(false)
+})
+
+test('Calm and Vivid both draw at every stage within the size limit, and nothing moves in either', async () => {
+  for (const mood of ['vivid', 'calm'] as const) {
+    for (let i = 0; i <= 110; i++) {
+      const fill = i / 100
+      const svg = sceneSvg(fill, mood)
+      expect(svg.startsWith('<svg')).toBe(true)
+      expect(svg.length < 40_000).toBe(true)
+      expect(/NaN|undefined|Infinity/.test(svg) ? `${mood} broken at ${i}%` : 'ok').toBe('ok')
+      expect(/<filter|filter=/.test(svg) ? `${mood} filter at ${i}%` : 'ok').toBe('ok')
+      expect(/animation|@keyframes|<animate/.test(svg) ? `${mood} moving at ${i}%` : 'still').toBe('still')
+      for (const bar of [barSunSvg(fill, mood), barGlowSvg(fill, mood)]) {
+        expect(/NaN|undefined|Infinity|animation|@keyframes|<animate|filter/.test(bar) ? `${mood} bar wrong at ${i}%` : 'ok').toBe('ok')
+      }
+    }
+  }
+  // Calm changes the colours, not the drawing.
+  expect(sceneSvg(0.3, 'calm') === sceneSvg(0.3)).toBe(false)
+  expect(sceneSvg(0.3, 'calm').length).toBe(sceneSvg(0.3).length)
+})
+
+test('Calm repaints in lighter pastels, keeps night darker than day and the 90% warning red', async () => {
+  const light = (c: string) => {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  expect(pastel('#d0463b', 0.95)).toBe('#d0463b')
+  expect(sceneSvg(0.95, 'calm').includes('#b23a3a')).toBe(true)
+  expect(barSunSvg(0.95, 'calm').includes('#d0463b')).toBe(true)
+  // Lighter versions of themselves: the hill green and sky blue go lighter, not greyer.
+  for (const c of ['#62ab62', '#4ea4e3', '#ffd85a']) {
+    expect(light(pastel(c, 0.2)) > light(c)).toBe(true)
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(pastel(c, 0.2).slice(i, i + 2), 16))
+    expect(Math.max(r, g, b) - Math.min(r, g, b) > 40 ? 'coloured' : 'grey').toBe('coloured')
+  }
+  // Night is lifted to a soft periwinkle but stays well darker than day.
+  expect(light(pastel('#0a0e26', 1)) < light(pastel('#4ea4e3', 0)) - 80).toBe(true)
+  // Words stay deep enough to read on frosted glass.
+  expect(light(pastel('#5f8fb8', 0.2, true)) < 175).toBe(true)
+})
+
+test('the Calm mood reaches the bar', { options: { mood: 'Calm' } }, async ($, on) => {
+  engine(on, { now: 120_000 }, [])
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const node: any = await ui.find({ type: 'Text', text: /Morning/ })
+  expect(node?.props?.color).toBe(pastel('#5f8fb8', 0.3, true))
+  await ui.unmount()
 })

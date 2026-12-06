@@ -33,6 +33,16 @@ By default Claude follows your project's own instructions (`CLAUDE.md`, `AGENTS.
 
 For example: `Put decisions in docs/DECISIONS.md and next steps in TODO.md.`
 
+## Choose a mood
+
+**Mood** has two settings. **Vivid**, the default, is the full-colour sky. **Calm** repaints the same scene in light pastels, the way a painter adds white: mint hills, a baby-blue sky and a butter-yellow sun, peach and apricot at sunset, and a soft periwinkle night instead of near-black. Shadows stay coloured rather than grey. The bar and the side panel follow the mood. Day still turns to night in Calm, and the 90% warning stays the same clear red in both.
+
+Pick it when you install, or later with the same command:
+
+```
+/plugin configure context-dusk@aragorn121
+```
+
 ## Stages
 
 | Stage | Context used | What you see |

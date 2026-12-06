@@ -75,6 +75,74 @@ const mixColor = (a: string, b: string, t: number) => {
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
+// Mood. Vivid is the palette as drawn. Calm repaints it in pastels, the way a
+// painter adds white: every colour is lifted towards white but keeps its own
+// hue and nearly all its colour, so green becomes mint, blue baby blue, the
+// sun butter, sunset peach and apricot. Shadows lift too and stay coloured
+// (lavender, not grey), and night lifts less, so dusk turns a soft periwinkle
+// that still reads as night. Worked out in OKLab, where lightness looks even
+// across hues. The warning reds are kept as they are, so 90% is clearly red
+// in both moods. Words and the bar's stage colours lift only a little, so
+// they stay readable on the frosted glass.
+export type Mood = 'vivid' | 'calm'
+
+const WARNING_REDS = new Set(['#d0463b', '#b23a3a'])
+
+const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+const toSrgb = (c: number) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055)
+
+const toOklab = (c: string): [number, number, number] => {
+  const [r, g, b] = hex(c).map(v => toLinear(v / 255))
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ]
+}
+
+const fromOklab = (L: number, A: number, B: number): string => {
+  const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3
+  const m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3
+  const s = (L - 0.0894841775 * A - 1.291485548 * B) ** 3
+  const rgb = [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614694 * s,
+  ]
+
+  return `#${rgb.map(v => Math.round(clamp(toSrgb(clamp(v))) * 255).toString(16).padStart(2, '0')).join('')}`
+}
+
+/**
+ * One colour in Calm's pastels. `fill` sets how far into the night it is;
+ * `isText` keeps words and stage colours deep enough to read.
+ */
+export const pastel = (c: string, fill: number, isText = false): string => {
+  if (WARNING_REDS.has(c.toLowerCase())) return c
+  const [L, A, B] = toOklab(c)
+  const C = Math.hypot(A, B)
+  let H = Math.atan2(B, A)
+  const night = clamp((fill - 0.78) / 0.17)
+  const base = isText ? mix(0.3, 0.2, night) : mix(0.56, 0.3, night)
+  const span = isText ? mix(0.62, 0.7, night) : mix(0.44, 0.6, night)
+  let chroma = C * mix(0.95, 0.85, night)
+  if (L < 0.55 && !isText) {
+    chroma = Math.max(chroma, 0.05)
+    // A near-neutral dark leans violet-blue, so it lifts to lavender.
+    if (C < 0.04) H = mix(H, -1.2, 0.6)
+  }
+
+  return fromOklab(base + span * L, chroma * Math.cos(H), chroma * Math.sin(H))
+}
+
+/** Applies the mood to every colour in a drawing made for `fill`. */
+export const inMood = (svg: string, mood: Mood, fill: number, isText = false): string =>
+  mood === 'calm' ? svg.replace(/#[0-9a-fA-F]{6}\b/g, c => pastel(c, fill, isText)) : svg
+
 export const frameAt = (fill: number): Frame => {
   const p = clamp(fill)
   let i = 0
@@ -227,7 +295,9 @@ const FIREFLIES: [number, number][] = [
 const layer = (side: 'xMin' | 'xMid' | 'xMax', body: string) =>
   body === '' ? '' : `<svg width="100%" height="100%" viewBox="0 0 1600 1000" preserveAspectRatio="${side}YMid slice">${body}</svg>`
 
-export const sceneSvg = (fill: number): string => {
+export const sceneSvg = (fill: number, mood: Mood = 'vivid'): string => inMood(vividScene(fill), mood, fill)
+
+const vividScene = (fill: number): string => {
   const f = frameAt(fill)
   const p = clamp(fill, 0, 1.2)
   const stars = clamp((p - 0.87) / 0.1)
@@ -464,7 +534,9 @@ export const sceneSvg = (fill: number): string => {
 // and from 90% a red halo sits behind it. The halo is still on purpose: a
 // pulse, even a stepped one, kept the app redrawing the frosted glass over the
 // sky (about 40% of a core smooth, 16% stepped, measured on 6 Dec 2026).
-export const barSunSvg = (fill: number): string => {
+export const barSunSvg = (fill: number, mood: Mood = 'vivid'): string => inMood(vividBarSun(fill), mood, fill)
+
+const vividBarSun = (fill: number): string => {
   const f = frameAt(fill)
   const p = clamp(fill)
   const urgent = fill >= 0.9
@@ -498,7 +570,9 @@ export const barSunSvg = (fill: number): string => {
 // at the sun and fading out along the dots. Still; it changes with the stage.
 export const GLOW_W = 150
 
-export const barGlowSvg = (fill: number): string => {
+export const barGlowSvg = (fill: number, mood: Mood = 'vivid'): string => inMood(vividBarGlow(fill), mood, fill)
+
+const vividBarGlow = (fill: number): string => {
   const f = frameAt(fill)
   const strength = 0.42 + 0.2 * clamp((fill - 0.5) / 0.4)
 
