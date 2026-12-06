@@ -9,13 +9,17 @@ A Claude Code mod that shows how full your session's context is, so you can see 
 
 ## Install
 
-In Claude Code, run:
+In Claude Code, add this repository as a marketplace, then install the mod from it:
 
 ```
-/plugin install context-dusk --marketplace aragorn121/context-dusk
+/plugin marketplace add aragorn121/context-dusk
 ```
 
-Then run `/reload-plugins`, or start a new session.
+```
+/plugin install context-dusk@context-dusk
+```
+
+Then start a new session. The same two commands work in a terminal as `claude plugin marketplace add aragorn121/context-dusk` and `claude plugin install context-dusk@context-dusk`.
 
 ## Make Checkpoint save where you want
 
@@ -24,7 +28,7 @@ The Checkpoint button asks Claude to save anything from the session that isn't w
 By default Claude follows your project's own instructions (`CLAUDE.md`, `AGENTS.md` or similar) for where things go. To be specific, set **Checkpoint instructions** when you install, or later:
 
 ```
-/plugin configure context-dusk
+/plugin configure context-dusk@context-dusk
 ```
 
 For example: `Put decisions in docs/DECISIONS.md and next steps in TODO.md.`
@@ -46,14 +50,20 @@ The easiest way is to ask Claude Code. Start a session, name the mod and its fol
 
 1. Edits the files and runs the tests with `claude plugin test .`.
 2. Raises the version in `.claude-plugin/plugin.json` (0.7.1 to 0.7.2 for a small change). The installer only picks up a new version.
-3. Installs it from a local copy with `claude plugin marketplace update local-mods`, then `claude plugin update context-dusk@local-mods`. These names assume you installed it from your own folder as a marketplace called `local-mods`. If you installed from GitHub, use `context-dusk` with your marketplace's name instead.
+3. Installs the new version with `claude plugin marketplace update context-dusk`, then `claude plugin update context-dusk@context-dusk`. This works the same whether the marketplace points at GitHub or at your own folder (`claude plugin marketplace add ~/.claude/mods/context-dusk`). With GitHub as the source, push the change first.
 
 Then start a fresh session to see the change. Avoid `/reload-plugins` in a session that's already running: it can leave two copies loaded, and both try to draw the sky.
 
-When you're happy with it, commit and push the change to your fork.
+When you're happy with it, commit and push the change to this repository, or to your own fork if you're not the owner.
 
 ## Files
 
+- `.claude-plugin/plugin.json`: the mod's name, version and settings
+- `.claude-plugin/marketplace.json`: lets this repository be added as a marketplace
+- `hooks/hooks.json`: names the hooks module the engine loads
 - `hooks/register.tsx`: measuring, the bar, the panel, warnings and the slash command
-- `hooks/scene.ts`: the SVG sky
+- `hooks/gauge.ts`: the panel's ring gauge and its chart of growth per turn
+- `hooks/scene.ts`: the sky, the sun in the bar and the bar's glow, all as still SVG
+- `types/index.d.ts`: the values the mod keeps for the session
 - `tests/context.test.tsx`: run with `claude plugin test .`
+- `tsconfig.json`: for type-checking; it extends the types Claude Code writes into `.claude-plugin/types/` while the mod is loaded for development
