@@ -11,10 +11,16 @@ export type GaugeParts = {
   color: string
   /** The big figure in the middle, such as `37%`. */
   figure: string
-  /** The line under it, such as `217K left`. */
-  left: string
-  /** A quieter line under that. */
+  /** A quiet line straight under the figure, saying what it measures. */
   note: string
+  /** A stronger line under that, such as `≈ 14 turns left`; empty for none. */
+  left: string
+  /**
+   * Where the 80% marker sits, as a fraction of the ring. The ring is the
+   * whole window, but the percentage is of the way to auto-compact, which
+   * comes earlier, so 80% of that is short of 80% of the ring.
+   */
+  tickAt?: number
   /** Pixels across; the height follows. */
   size?: number
   /** A compact ring with the figure only, for the minimized widget. */
@@ -76,7 +82,7 @@ export const gaugeSvg = (g: GaugeParts): string => {
   ]
 
   // The 80% notch, outside the ring, with its label.
-  const t = START + 0.8 * SWEEP
+  const t = START + clamp(g.tickAt ?? 0.8) * SWEEP
   parts.push(
     `<path d="M ${point(cx, cy, r - stroke / 2, t)} L ${point(cx, cy, r + stroke / 2 + 5, t)}" class="tick" stroke-width="2.5" stroke-linecap="round"/>`,
   )
@@ -92,9 +98,11 @@ export const gaugeSvg = (g: GaugeParts): string => {
   } else {
     parts.push(
       `<text x="${cx}" y="${cy - 14}" fill="${g.color}" font-size="58" font-weight="700" text-anchor="middle" dominant-baseline="middle" letter-spacing="-1">${g.figure}</text>`,
-      `<text x="${cx}" y="${cy + 30}" fill="${g.color}" font-size="20" font-weight="600" text-anchor="middle">${g.left}</text>`,
-      `<text x="${cx}" y="${cy + 52}" class="muted" font-size="13" text-anchor="middle">${g.note}</text>`,
+      `<text x="${cx}" y="${cy + 22}" class="muted" font-size="13" text-anchor="middle">${g.note}</text>`,
     )
+    if (g.left !== '') {
+      parts.push(`<text x="${cx}" y="${cy + 52}" fill="${g.color}" font-size="19" font-weight="600" text-anchor="middle">${g.left}</text>`)
+    }
   }
 
   return (

@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { barCells, panePx, sourcesOf, split, toolLabel, turnsLeft } from '../hooks/register'
+import { gaugeSvg } from '../hooks/gauge'
 import { barGlowSvg, barSunSvg, frameAt, pastel, sceneSvg } from '../hooks/scene'
 
 const usageAt = (tokens: number, size = 400_000, at = 387_000) => ({
@@ -126,17 +127,28 @@ test('crossing 80% warns once, turns to sunset and offers the checkpoint', async
   const gauge = await pane.find({ type: 'Svg' })
   expect(String((gauge?.props as { alt: string }).alt)).toContain('85% full, 57K left before auto-compact')
   expect((await pane.find({ type: 'Text', text: /^Sunset · / }))?.text).toBe('Sunset · time to checkpoint')
-  expect((await pane.find({ type: 'Text', text: /^Biggest:/ }))?.text).toBe('Biggest: File reads 121K · Your messages 60K · Browser 40K')
-  expect((await pane.find({ type: 'Button', key: 'overhead' }))?.props).toMatchObject({ label: "Show what's in it" })
-  expect((await pane.find({ type: 'Text', text: /^Total size/ }))?.text).toBe('Total size compacts at 387K')
+  // The ring says how long the room lasts, in turns.
+  expect(String((gauge?.props as { source: string }).source)).toContain('≈ 4 turns left')
+  // A short legend by default; the parts and the total wait behind Details.
+  expect((await pane.find({ type: 'Button', key: 'overhead' }))?.props).toMatchObject({ label: 'Details' })
+  // Used, left and the compaction point read as one sum, always shown.
+  expect(await pane.find({ type: 'Text', text: /^Compacts at$/ })).toBeDefined()
+  expect(await pane.find({ type: 'Text', text: /^387K$/ })).toBeDefined()
+  expect(await pane.find({ type: 'Text', text: /^Whole window$/ })).toBeUndefined()
+  expect(await pane.find({ type: 'Text', text: /^File reads$/ })).toBeUndefined()
+  expect(await pane.find({ type: 'Text', text: /No compaction seen/ })).toBeUndefined()
+  await pane.press({ key: 'overhead' })
+  expect((await pane.find({ type: 'Button', key: 'overhead' }))?.props).toMatchObject({ label: 'Fewer details' })
+  expect(await pane.find({ type: 'Text', text: /^File reads$/ })).toBeDefined()
+  expect(await pane.find({ type: 'Text', text: /^Whole window$/ })).toBeDefined()
   expect(await pane.find({ type: 'Text', text: /^400K$/ })).toBeDefined()
-  expect((await pane.find({ type: 'Text', text: /No compaction seen/ }))?.text).toBe('No compaction seen this session')
+  await pane.press({ key: 'overhead' })
   await pane.unmount()
 
   const text = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect((await text.find({ type: 'Text', text: /^85%$/ }))?.text).toBe('85%')
   expect((await text.find({ type: 'Text', text: /before auto-compact/ }))?.text).toContain('57K before auto-compact')
-  expect((await text.find({ type: 'Text', text: /No compaction seen/ }))?.text).toContain('auto at 387K')
+  expect(await text.find({ type: 'Text', text: /No compaction seen|auto at/ })).toBeUndefined()
   await text.unmount()
 
   tokens.now = 365_000
@@ -168,7 +180,7 @@ test('stages follow whatever auto-compact setting the engine reports, live', asy
   tokens.at = 967_000
   await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 'c', reason: 'answer' })
   const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  expect((await band.find({ type: 'Text', text: /425K \/ 967K/ }))?.text).toContain('44%')
+  expect((await band.find({ type: 'Text', text: /425K \/ 967K/ }))?.text).toContain('43%')
   expect(await band.find({ type: 'Button', key: 'checkpoint' })).toBeUndefined()
   await band.unmount()
   expect(toasts.length).toBe(2)
@@ -519,4 +531,43 @@ test("the sun sits between the chat's frost and the panel, never past its old pl
   expect(svg).toContain('transform-box: view-box')
   expect(svg).toContain('min(0.75 * (100% - 305px) + 349px, 100% - 305px - 90 * max(0.0625vw, 0.1vh))')
   expect(sceneSvg(0.3, 'vivid')).toContain('100% - 0px')
+})
+
+test("the ring's 80% marker sits at 80% of the way to auto-compact, not 80% of the window", () => {
+  const at = (tickAt?: number) =>
+    gaugeSvg({ conversation: 0.6, overhead: 0.14, reserve: 0.066, color: '#c9962e', figure: '80%', note: 'n', left: '', tickAt })
+  // 80% of 467K is 74.7% of a 500K window: the marker moves back to meet the fill.
+  expect(at(0.747) === at()).toBe(false)
+  expect(at(0.8) === at()).toBe(true)
+})
+
+test('the panel still says when it compacted after the history restarts', async ($, on) => {
+  const tokens = { now: 300_000 }
+  engine(on, tokens, [])
+  on('session.compact', (_: any, e: any) => ({ messages: e.messages }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  for (const t of [310_000, 322_000, 330_000]) {
+    tokens.now = t
+    await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: String(t), reason: 'answer' })
+  }
+  tokens.now = 60_000
+  await $.session.compact({ trigger: 'manual', messages: [{ role: 'user', text: 'hi', toolUses: [] }] } as any)
+  const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await pane.find({ type: 'Text', text: /^Compacted / })).toBeDefined()
+  await pane.unmount()
+})
+
+test("the conversation's parts never add up to more than the conversation", async ($, on) => {
+  // At 120K the conversation is 90K, but the estimated parts add up to far more.
+  const tokens = { now: 120_000 }
+  engine(on, tokens, [])
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await pane.press({ key: 'overhead' })
+  const rough = await pane.findAll({ type: 'Text', text: /^≈ / })
+  expect(rough.length > 0).toBe(true)
+  const sum = rough.reduce((a: number, t: any) => a + parseFloat(String(t.text).slice(2)) * 1000, 0)
+  expect(sum <= 90_000).toBe(true)
+  expect(await pane.find({ type: 'Text', text: /^Rough: / })).toBeDefined()
+  await pane.unmount()
 })

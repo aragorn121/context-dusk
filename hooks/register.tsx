@@ -43,10 +43,10 @@ const moodArg = (args: string): Mood | 'switch' | undefined => {
 type Stage = { name: string; mood: string; status: string; color: string; hint: string }
 
 const STAGES: Stage[] = [
-  { name: 'Morning', mood: 'calm', status: 'plenty of room', color: '#5f8fb8', hint: 'Plenty of room. Carry on.' },
-  { name: 'Afternoon', mood: 'building', status: 'filling up', color: '#c9962e', hint: 'Over half full. Keep decisions written back as you go.' },
-  { name: 'Sunset', mood: 'warning', status: 'time to checkpoint', color: '#e07b39', hint: 'Time to checkpoint: write back, then end or compact.' },
-  { name: 'Dusk', mood: 'urgent', status: 'compact soon', color: '#d0463b', hint: 'Auto-compact is close. Checkpoint now.' },
+  { name: 'Morning', mood: 'calm', status: 'plenty of room', color: '#5f8fb8', hint: '' },
+  { name: 'Afternoon', mood: 'building', status: 'filling up', color: '#c9962e', hint: 'Write decisions back as you go.' },
+  { name: 'Sunset', mood: 'warning', status: 'time to checkpoint', color: '#e07b39', hint: 'Save decisions to the vault, then end or compact.' },
+  { name: 'Dusk', mood: 'urgent', status: 'compact soon', color: '#d0463b', hint: 'Checkpoint now, before it compacts on its own.' },
 ]
 
 export const stageOf = (fill: number): Stage =>
@@ -119,11 +119,17 @@ type MessageParts = {
   assistantMessageTokens: number
 }
 
+// prompt_snapshot -> Prompt snapshot
+const plainName = (name: string) => {
+  const t = name.replace(/[_-]+/g, ' ').trim()
+  return t.charAt(0).toUpperCase() + t.slice(1)
+}
+
 export const sourcesOf = (m: MessageParts): Category[] => {
   const totals = new Map<string, number>()
   const add = (name: string, tokens: number) => totals.set(name, (totals.get(name) ?? 0) + tokens)
   for (const t of m.toolCallsByType) add(toolLabel(t.name), t.callTokens + t.resultTokens)
-  for (const a of m.attachmentsByType) add(a.name, a.tokens)
+  for (const a of m.attachmentsByType) add(plainName(a.name), a.tokens)
   add('Your messages', m.userMessageTokens)
   add("Claude's replies", m.assistantMessageTokens)
 
@@ -147,7 +153,8 @@ const ago = (ms: number) => {
 }
 // Both measure how far along the way to auto-compact the session is, so the
 // stages and warnings follow the live compaction point, whatever the setting.
-const pct = (r: Reading) => Math.round((r.tokens / compactPoint(r)) * 100)
+// Rounded down, so the figure never says 80% while the stage is still Afternoon.
+const pct = (r: Reading) => Math.floor((r.tokens / compactPoint(r)) * 100)
 const fillOf = (r: Reading | null) => (r === null ? 0 : r.tokens / compactPoint(r))
 
 const growth = (history: number[]) => {
@@ -485,6 +492,12 @@ export const register: Register = (on, options) => {
     }
 
     const { conversation, overhead, parts } = split(r)
+    // Under the figure in the ring: how long the room lasts, in turns once
+    // there is a pace to go by, which reads faster than a token count.
+    const turnsLine = (x: Reading) => {
+      const t = turnsLeft(x)
+      return t === null ? '' : `≈ ${t.turns} turn${t.turns === 1 ? '' : 's'} left`
+    }
     const gauge = (isCompact: boolean, size: number) => (
       <Svg
         source={inMood(gaugeSvg({
@@ -493,8 +506,9 @@ export const register: Register = (on, options) => {
           reserve: reserve(r) / r.limit,
           color: stage.color,
           figure: `${pct(r)}%`,
-          left: `${kk(roomLeft(r))} left`,
-          note: 'before auto-compact',
+          note: 'of the way to auto-compact',
+          left: turnsLine(r),
+          tickAt: (0.8 * compactPoint(r)) / r.limit,
           size,
           isCompact,
         }), mood, fill, true)}
@@ -526,142 +540,182 @@ export const register: Register = (on, options) => {
     const sinceCompact = r.lastCompactAt === undefined ? undefined : (await $.clock.now()) - r.lastCompactAt
 
     if (isRich) {
-      const line = (glyph: string, color: string, label: string, note: string, tokens: number, isStrong = false) => (
+      // Designed to be read top-down in three glances: the ring and the stage
+      // say where you are and what to do; a short legend says what fills it;
+      // the pace chart says how fast. Everything else waits behind Details,
+      // and the ring, not a table, carries the proportions.
+      const isAction = fill >= 0.8
+      const isOpen = await read($, showOverhead)
+      // The biggest sources of the conversation. Claude Code estimates these
+      // from each message's raw text, so a read image or PDF counts by its
+      // encoded data and the parts can add up to more than the conversation
+      // (959K of file reads in a 303K conversation, 7 Dec 2026). Only the
+      // conversation's own figure is measured, so the parts are scaled to fit
+      // inside it and marked as rough.
+      const sourced = (r.sources ?? []).reduce((a, c) => a + c.tokens, 0)
+      const scale = sourced > conversation && sourced > 0 ? conversation / sourced : 1
+      const growing = (r.sources ?? [])
+        .map(c => ({ name: c.name, tokens: c.tokens * scale }))
+        .filter(c => c.tokens >= 1_000)
+        .slice(0, 3)
+      const width = Math.max(160, Math.min(300, columns * 7))
+
+      // One legend row: the ring's mark and colour, a name, the size.
+      const line = (glyph: string, color: string, label: string, tokens: number, isStrong = false) => (
         <Box flexDirection="row" justifyContent="space-between">
           <Text>
             <Text color={color}>{glyph}</Text> <Text weight={isStrong ? 'semibold' : 'regular'}>{label}</Text>
-            {note !== '' && <Text dimColor> {note}</Text>}
           </Text>
           <Text tabular weight={isStrong ? 'semibold' : 'regular'}>
             {kk(tokens)}
-            <Text dimColor> {share(tokens, r).padStart(4)}</Text>
           </Text>
         </Box>
       )
-      const heading = (text: string) => (
-        <Text size="caption" weight="semibold" dimColor>
-          {text.toUpperCase()}
-        </Text>
+      // A quieter row under a legend row, shown with Details.
+      const subline = (label: string, tokens: number, isRough = false) => (
+        <Box flexDirection="row" justifyContent="space-between" paddingLeft={2}>
+          <Text size="footnote" dimColor>
+            {label}
+          </Text>
+          <Text size="footnote" tabular dimColor>
+            {isRough ? `≈ ${kk(tokens)}` : kk(tokens)}
+          </Text>
+        </Box>
       )
-      const isAction = fill >= 0.8
-      const isOpen = await read($, showOverhead)
-      // The three biggest sources, when each is worth a mention.
-      const growing = (r.sources ?? []).filter(c => c.tokens >= 1_000).slice(0, 3)
+      const rule = (opacity = 0.28) => (
+        <Svg
+          source={`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1" width="1000" height="1" preserveAspectRatio="none"><rect width="1000" height="1" fill="#8a919c" fill-opacity="${opacity}"/></svg>`}
+          alt=""
+          height={1}
+        />
+      )
+      const heading = (text: string, aside?: unknown) => (
+        <Box flexDirection="row" justifyContent="space-between" alignItems="center">
+          <Text size="caption" weight="semibold" dimColor>
+            {text.toUpperCase()}
+          </Text>
+          {aside}
+        </Box>
+      )
 
       return (
-        <Box flexDirection="column" justifyContent="space-between" height="100%" paddingX={1} gap={2}>
-          <Box flexDirection="column" alignItems="center" gap={1}>
-            <Box borderStyle="round" borderColor={stage.color} paddingX={1}>
-              <Text color={stage.color} weight="semibold">
-                {stage.name} · {stage.status}
-              </Text>
-            </Box>
-            {gauge(false, Math.max(200, Math.min(300, columns * 7)))}
-            {fill >= 0.5 && (
-              <Text color={stage.color} weight={isAction ? 'semibold' : 'regular'}>
-                {stage.hint}
-              </Text>
-            )}
-          </Box>
-
-          <Box flexDirection="column" gap={2}>
-            <Box flexDirection="column" gap={1}>
-              {heading("What's in it")}
-              <Box flexDirection="column">
-                {line('●', stage.color, 'Conversation', 'this session', conversation, true)}
-                {growing.length > 0 && (
-                  <Box paddingLeft={2}>
-                    <Text size="caption" dimColor>
-                      Biggest: {growing.map(c => `${c.name} ${kk(c.tokens)}`).join(' · ')}
-                    </Text>
-                  </Box>
-                )}
+        <Box flexDirection="column" justifyContent="space-between" height="100%" paddingX={1} gap={3}>
+          <Box flexDirection="column" gap={3}>
+            {/* 1. Where you are, and what to do about it. */}
+            <Box flexDirection="column" alignItems="center" gap={1}>
+              {gauge(false, Math.max(200, Math.min(300, columns * 7)))}
+              <Box borderStyle="round" borderColor={stage.color} paddingX={1}>
+                <Text color={stage.color} weight="semibold">
+                  {stage.name} · {stage.status}
+                </Text>
               </Box>
-              {parts.length > 0 && (
+              {stage.hint !== '' && (
+                <Text color={stage.color} weight={isAction ? 'semibold' : 'regular'}>
+                  {stage.hint}
+                </Text>
+              )}
+            </Box>
+
+            {/* 2. What fills it. The three rows add up to the compaction point,
+                so used, left and where it compacts read as one sum. Details opens
+                the parts and the reserve that takes it to the full window. */}
+            <Box flexDirection="column" gap={1}>
+              {rule()}
+              {heading(
+                "What's in it",
+                <Button
+                  key="overhead"
+                  label={isOpen ? 'Fewer details' : 'Details'}
+                  dimColor
+                  onPress={() => update($, showOverhead, v => !v)}
+                />,
+              )}
+              <Box flexDirection="column" gap={isOpen ? 1 : 0}>
                 <Box flexDirection="column">
-                  {line('●', OVERHEAD, 'Overhead', 'every session', overhead)}
-                  {isOpen && (
-                    <Box flexDirection="column" paddingLeft={2} paddingTop={1} gap={1}>
-                      {parts.map(c => (
-                        <Box flexDirection="row" justifyContent="space-between">
-                          <Text size="footnote" dimColor>
-                            {c.name}
-                          </Text>
-                          <Text size="footnote" tabular dimColor>
-                            {kk(c.tokens)}
-                          </Text>
-                        </Box>
-                      ))}
+                  {line('●', stage.color, 'Conversation', conversation, true)}
+                  {isOpen && growing.map(c => subline(c.name, c.tokens, scale < 1))}
+                  {isOpen && scale < 1 && (
+                    <Box paddingLeft={2}>
+                      <Text size="caption" dimColor>
+                        Rough: read images and PDFs count high.
+                      </Text>
                     </Box>
                   )}
-                  <Box paddingLeft={1} paddingTop={isOpen ? 1 : 0}>
-                    <Button
-                      key="overhead"
-                      label={isOpen ? 'Hide the parts' : "Show what's in it"}
-                      dimColor
-                      onPress={() => update($, showOverhead, v => !v)}
-                    />
+                </Box>
+                {parts.length > 0 && (
+                  <Box flexDirection="column">
+                    {line('●', OVERHEAD, 'Overhead', overhead)}
+                    {isOpen && parts.map(c => subline(c.name, c.tokens))}
+                  </Box>
+                )}
+                {line('○', stage.color, 'Room left', roomLeft(r))}
+              </Box>
+              {rule(0.5)}
+              <Box flexDirection="row" justifyContent="space-between">
+                <Text weight="semibold">Compacts at</Text>
+                <Text tabular weight="semibold">
+                  {kk(compactPoint(r))}
+                </Text>
+              </Box>
+              {isOpen && (
+                <Box flexDirection="column">
+                  {line('▨', RESERVE, 'Kept back for compacting', reserve(r))}
+                  <Box flexDirection="row" justifyContent="space-between">
+                    <Text dimColor>Whole window</Text>
+                    <Text tabular dimColor>
+                      {kk(r.limit)}
+                    </Text>
                   </Box>
                 </Box>
               )}
-              {line('○', stage.color, 'Room left', '', roomLeft(r))}
-              {line('▨', RESERVE, 'Reserve', 'auto-compact', reserve(r))}
-              {/* The four rows above add up to this: the window auto-compact works within. */}
-              <Box flexDirection="row" justifyContent="space-between" paddingTop={1}>
-                <Text weight="semibold">
-                  Total size<Text dimColor> compacts at {kk(compactPoint(r))}</Text>
-                </Text>
-                <Text tabular weight="semibold">
-                  {kk(r.limit)}
-                </Text>
-              </Box>
             </Box>
 
-            <Box flexDirection="column" gap={1}>
-              {heading('Pace')}
-              <Text>
-                {left === null ? (
-                  <Text dimColor>Turns left: estimating after a few more turns</Text>
-                ) : (
-                  <Text>
-                    <Text weight="semibold">About {left.turns} turns left</Text>
-                    <Text dimColor> at ~{kk(left.perTurn)} per turn</Text>
+            {/* 3. How fast it fills, and when it last compacted. */}
+            {(deltas.length > 1 || sinceCompact !== undefined) && (
+              <Box flexDirection="column" gap={1}>
+                {rule()}
+                {heading('Pace')}
+                {deltas.length > 1 && (
+                  <Box flexDirection="column">
+                    <Svg
+                      source={inMood(paceSvg(deltas.slice(-12), stage.color, width), mood, fill, true)}
+                      alt={`Growth over the last ${Math.min(12, deltas.length)} turns`}
+                    />
+                    <Text size="caption" dimColor>
+                      Tokens each turn added, newest in colour
+                      {left !== null ? `. A busy turn adds about ${kk(left.perTurn)}.` : ''}
+                    </Text>
+                  </Box>
+                )}
+                {sinceCompact !== undefined && (
+                  <Text size="caption" dimColor>
+                    {`Compacted ${ago(sinceCompact)}, ${r.compactions} this session`}
+                    {deltas.length > 1 ? '' : '. The chart starts again after two turns.'}
                   </Text>
                 )}
-              </Text>
-              {deltas.length > 1 && (
-                <Svg
-                  source={inMood(paceSvg(deltas.slice(-12), stage.color, Math.max(160, Math.min(300, columns * 7))), mood, fill, true)}
-                  alt={`Growth over the last ${Math.min(12, deltas.length)} turns`}
-                />
-              )}
-              <Text dimColor>
-                {sinceCompact === undefined
-                  ? 'No compaction seen this session'
-                  : `Compacted ${ago(sinceCompact)} · ${r.compactions} this session`}
-              </Text>
-            </Box>
+              </Box>
+            )}
           </Box>
 
+          {/* The one action, set apart from the two quiet controls. */}
           <Box flexDirection="column" gap={1}>
-            <Box flexDirection="row" gap={1}>
+            <Box flexDirection="row" justifyContent="space-between" alignItems="center">
               <Button
                 key="checkpoint"
                 label="Checkpoint"
                 variant={isAction ? 'primary' : 'secondary'}
                 onPress={() => checkpoint($, r, instructions)}
               />
-              <Button key="refresh" label="↻" dimColor onPress={() => refresh($, true)} />
-              <Button
-                key="mood"
-                label={mood === 'calm' ? 'Vivid sky' : 'Calm sky'}
-                dimColor
-                onPress={() => setMood($, mood === 'calm' ? 'vivid' : 'calm', setting)}
-              />
+              <Box flexDirection="row" gap={1}>
+                <Button key="refresh" label="↻" dimColor onPress={() => refresh($, true)} />
+                <Button
+                  key="mood"
+                  label={mood === 'calm' ? 'Vivid sky' : 'Calm sky'}
+                  dimColor
+                  onPress={() => setMood($, mood === 'calm' ? 'vivid' : 'calm', setting)}
+                />
+              </Box>
             </Box>
-            <Text size="caption" dimColor>
-              Checkpoint saves this session's decisions to the vault, so you can end or compact safely.
-            </Text>
           </Box>
         </Box>
       )
@@ -693,7 +747,7 @@ export const register: Register = (on, options) => {
           <Text tabular>
             {kk(r.tokens)} of {kk(compactPoint(r))} · <Text weight="semibold">{kk(roomLeft(r))}</Text> before auto-compact
           </Text>
-          {fill >= 0.5 && <Text color={stage.color}>{stage.hint}</Text>}
+          {stage.hint !== '' && <Text color={stage.color}>{stage.hint}</Text>}
         </Box>
 
         <Box flexDirection="column">
@@ -724,12 +778,9 @@ export const register: Register = (on, options) => {
               Growth per turn <Text mono>{sparkline(deltas.slice(-12))}</Text>
             </Text>
           )}
-          <Text dimColor>
-            {sinceCompact === undefined
-              ? 'No compaction seen this session'
-              : `Compacted ${ago(sinceCompact)} (${r.compactions} this session)`}
-            {` · auto at ${kk(compactPoint(r))}`}
-          </Text>
+          {sinceCompact !== undefined && (
+            <Text dimColor>{`Compacted ${ago(sinceCompact)} (${r.compactions} this session)`}</Text>
+          )}
         </Box>
 
         <Box flexDirection="row" gap={1}>
