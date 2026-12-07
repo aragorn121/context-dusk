@@ -295,9 +295,32 @@ const FIREFLIES: [number, number][] = [
 const layer = (side: 'xMin' | 'xMid' | 'xMax', body: string) =>
   body === '' ? '' : `<svg width="100%" height="100%" viewBox="0 0 1600 1000" preserveAspectRatio="${side}YMid slice">${body}</svg>`
 
-export const sceneSvg = (fill: number, mood: Mood = 'vivid'): string => inMood(vividScene(fill), mood, fill)
+// Where the sun sits across the window. The desktop app centres the chat in
+// the room left of the side panel, at most CHAT_PX wide, and frosts FROST_PX
+// past each side of it. The sun keeps to the middle of the clear sky between
+// that frost and the panel (or the window's edge when no panel is open), and
+// never further right than it would sit by the edge, so a narrow window keeps
+// it in view. Measured from screenshots of the app on 7 Dec 2026, in CSS px.
+export const CHAT_PX = 1052
+export const FROST_PX = 172
+// One unit of the 1600 x 1000 scene on screen: the scene covers the window.
+const UNIT = 'max(0.0625vw, 0.1vh)'
+const sunShift = (panePx: number, sunX: number): string => {
+  const pane = `${Math.max(0, Math.round(panePx))}px`
+  const gapMid = `0.75 * (100% - ${pane}) + ${(CHAT_PX / 2 + FROST_PX) / 2}px`
+  // Clear of the panel by about the sun's own width.
+  const byEdge = `100% - ${pane} - 90 * ${UNIT}`
 
-const vividScene = (fill: number): string => {
+  // From where the layer puts the sun (sunX of the scene's width, kept by the
+  // right edge) to the middle of the gap. The sun still sinks as the context
+  // fills; it no longer drifts sideways, so it stays centred in the gap.
+  return `calc(min(${gapMid}, ${byEdge}) - 100% + ${n(1600 - sunX)} * ${UNIT})`
+}
+
+/** The sky behind the chat. `panePx` is the width of the side panel open beside it, 0 for none. */
+export const sceneSvg = (fill: number, mood: Mood = 'vivid', panePx = 0): string => inMood(vividScene(fill, panePx), mood, fill)
+
+const vividScene = (fill: number, panePx = 0): string => {
   const f = frameAt(fill)
   const p = clamp(fill, 0, 1.2)
   const stars = clamp((p - 0.87) / 0.1)
@@ -429,6 +452,7 @@ const vividScene = (fill: number): string => {
     `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">`,
     `<style>`,
     `.veil { opacity: 0; }`,
+    `.sun { transform-box: view-box; transform: translateX(${sunShift(panePx, f.sunX)}); }`,
     `@media (prefers-color-scheme: dark) { .veil { opacity: ${n(0.32 * (1 - stars))}; } }`,
     `</style>`,
     `<defs>`,
@@ -505,7 +529,10 @@ const vividScene = (fill: number): string => {
     layer('xMid', `<rect width="1600" height="1000" fill="url(#sky)"/>` + starMarkup),
     layer('xMin', moon),
     `<!-- sun -->`,
-    layer('xMax', sunMarkup),
+    // The sun's own layer, moved across by the rule above (the top level has no
+    // viewBox, so a percentage there is of the window's width).
+    // overflow: the glow reaches past the layer's old edge once moved.
+    sunMarkup === '' ? '' : `<g class="sun"><svg width="100%" height="100%" overflow="visible" viewBox="0 0 1600 1000" preserveAspectRatio="xMaxYMid slice">${sunMarkup}</svg></g>`,
     `<!-- clouds -->`,
     layer('xMid', [
     wisps,

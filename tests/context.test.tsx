@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { barCells, sourcesOf, split, toolLabel, turnsLeft } from '../hooks/register'
+import { barCells, panePx, sourcesOf, split, toolLabel, turnsLeft } from '../hooks/register'
 import { barGlowSvg, barSunSvg, pastel, sceneSvg } from '../hooks/scene'
 
 const usageAt = (tokens: number, size = 400_000, at = 387_000) => ({
@@ -369,4 +369,129 @@ test('the Calm mood reaches the bar', { options: { mood: 'Calm' } }, async ($, o
   const node: any = await ui.find({ type: 'Text', text: /Morning/ })
   expect(node?.props?.color).toBe(pastel('#5f8fb8', 0.3, true))
   await ui.unmount()
+})
+
+const MORNING = '#5f8fb8'
+// Stands for the store sessions share, so a test can see what the mod saved.
+const storeOn = (on: any, entries: Record<string, unknown> = {}) => {
+  const saved = new Map<string, unknown>(Object.entries(entries))
+  on('store.get', (_: unknown, e: { key: string }) => ({ value: saved.get(e.key) }))
+  on('store.set', (_: unknown, e: { key: string; value: unknown }) => {
+    saved.set(e.key, e.value)
+    return { value: undefined }
+  })
+  on('store.delete', (_: unknown, e: { key: string }) => {
+    saved.delete(e.key)
+    return { value: undefined }
+  })
+  return saved
+}
+const skyOf = async (ui: any) => String(((await ui.find({ type: 'Svg' }))?.props as { source: string }).source)
+
+test('the panel switch changes the sky at once and saves the pick for new sessions', async ($, on) => {
+  const saved = storeOn(on)
+  engine(on, { now: 120_000 }, [])
+  on('ui.render', ($: any, e: any) => {
+    const { Box } = $.ui.resolve(e)
+
+    return <Box />
+  })
+  on('ui.log', () => ({ value: undefined }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const sky = await $.ui.mount(backdrop('context-dusk@aragorn121'))
+  expect(await skyOf(sky)).toBe(sceneSvg(0.31, 'vivid'))
+
+  // The open panel also moves the sun clear of it.
+  const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const wide = panePx(PANE.props.bodyColumns)
+  expect((await pane.find({ type: 'Button', key: 'mood' }))?.props).toMatchObject({ label: 'Calm sky' })
+  await pane.press({ key: 'mood' })
+  expect((await pane.find({ type: 'Button', key: 'mood' }))?.props).toMatchObject({ label: 'Vivid sky' })
+  expect(await skyOf(sky)).toBe(sceneSvg(0.31, 'calm', wide))
+  expect(saved.get('mood')).toEqual({ mood: 'calm', setting: 'vivid' })
+
+  await pane.press({ key: 'mood' })
+  expect(await skyOf(sky)).toBe(sceneSvg(0.31, 'vivid', wide))
+  expect(saved.get('mood')).toEqual({ mood: 'vivid', setting: 'vivid' })
+  await pane.unmount()
+  await sky.unmount()
+})
+
+test('a new session starts with the saved pick', async ($, on) => {
+  const saved = storeOn(on, { mood: { mood: 'calm', setting: 'vivid' } })
+  engine(on, { now: 120_000 }, [])
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const node: any = await ui.find({ type: 'Text', text: /Morning/ })
+  expect(node?.props?.color).toBe(pastel(MORNING, 0.3, true))
+  await ui.unmount()
+})
+
+test('changing the Mood setting afterwards wins over an older pick', { options: { mood: 'Vivid' } }, async ($, on) => {
+  const saved = storeOn(on, { mood: { mood: 'calm', setting: 'calm' } })
+  engine(on, { now: 120_000 }, [])
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const node: any = await ui.find({ type: 'Text', text: /Morning/ })
+  expect(node?.props?.color).toBe(MORNING)
+  expect(saved.get('mood')).toBeUndefined()
+  await ui.unmount()
+})
+
+test('/context-dusk calm, vivid and switch change the sky', async ($, on) => {
+  const saved = storeOn(on)
+  engine(on, { now: 120_000 }, [])
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const colour = async () => ((await ui.find({ type: 'Text', text: /Morning/ })) as any)?.props?.color
+
+  expect((await $.command.run({ command: 'context-dusk', args: 'calm' })).text).toContain('Calm')
+  expect(await colour()).toBe(pastel(MORNING, 0.3, true))
+  expect((await $.command.run({ command: 'context-dusk', args: 'switch' })).text).toContain('Vivid')
+  expect(await colour()).toBe(MORNING)
+  expect((await $.command.run({ command: 'context-dusk', args: ' Calm ' })).text).toContain('Calm')
+  expect((await $.command.run({ command: 'context-dusk', args: 'vivid' })).text).toContain('Vivid')
+  expect(await colour()).toBe(MORNING)
+  expect((await $.command.run({ command: 'context-dusk', args: 'purple' })).text).toContain('calm, vivid or switch')
+  await ui.unmount()
+})
+
+test('the sun keeps clear of the context panel and follows its width', async ($, on) => {
+  storeOn(on)
+  engine(on, { now: 120_000 }, [])
+  on('ui.render', ($: any, e: any) => {
+    const { Box } = $.ui.resolve(e)
+
+    return <Box />
+  })
+  on('ui.log', () => ({ value: undefined }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const sky = await $.ui.mount(backdrop('context-dusk@aragorn121'))
+  expect(await skyOf(sky)).toBe(sceneSvg(0.31, 'vivid', 0))
+
+  const pane = await $.ui.mount({ ...PANE, surface: 'desktop', props: { ...PANE.props, bodyColumns: 32 } })
+  expect(panePx(32)).toBe(302)
+  expect(await skyOf(sky)).toBe(sceneSvg(0.31, 'vivid', 302))
+  expect(await skyOf(sky)).toContain('100% - 302px')
+
+  await pane.unmount()
+
+  const wider = await $.ui.mount({ ...PANE, surface: 'desktop', props: { ...PANE.props, bodyColumns: 44 } })
+  expect(await skyOf(sky)).toBe(sceneSvg(0.31, 'vivid', panePx(44)))
+  await wider.unmount()
+
+  // Minimised to a widget, the panel no longer covers the sky.
+  const small = await $.ui.mount({ ...PANE, surface: 'desktop', props: { ...PANE.props, placement: 'widget' } })
+  expect(await skyOf(sky)).toBe(sceneSvg(0.31, 'vivid', 0))
+  await small.unmount()
+  await sky.unmount()
+})
+
+test("the sun sits between the chat's frost and the panel, never past its old place by the edge", () => {
+  const svg = sceneSvg(0.3, 'vivid', 305)
+  expect(svg).toContain('transform-box: view-box')
+  expect(svg).toContain('min(0.75 * (100% - 305px) + 349px, 100% - 305px - 90 * max(0.0625vw, 0.1vh))')
+  expect(sceneSvg(0.3, 'vivid')).toContain('100% - 0px')
 })

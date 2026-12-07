@@ -23,6 +23,22 @@ const RESERVE = '#d0463b'
 const reading = atom({ plugin: 'context-dusk', key: 'reading' } as const, null, { shape: 'reading-3' })
 const warned = atom({ plugin: 'context-dusk', key: 'warned' } as const, 0)
 const showOverhead = atom({ plugin: 'context-dusk', key: 'showOverhead' } as const, false)
+// The mood picked with the switch, for this session; null follows the Mood setting.
+const moodPick = atom({ plugin: 'context-dusk', key: 'mood' } as const, null)
+// The app measures a pane in cells of its code font. Pixels across, estimated
+// from screenshots on 7 Dec 2026: the font's advance, plus the pane's insets.
+const CELL_PX = 7.8
+const PANE_INSET_PX = 52
+export const panePx = (cells: number): number => (cells > 0 ? Math.round(cells * CELL_PX + PANE_INSET_PX) : 0)
+// The switch's pick, kept across sessions with the setting it was made under,
+// so a later change to the setting wins over an older pick.
+const MOOD_KEY = 'mood'
+type SavedMood = { mood: Mood; setting: Mood }
+const isMood = (v: unknown): v is Mood => v === 'calm' || v === 'vivid'
+const moodArg = (args: string): Mood | 'switch' | undefined => {
+  const a = args.trim().toLowerCase()
+  return a === 'calm' || a === 'vivid' ? a : a === 'switch' || a === 'mood' || a === 'toggle' ? 'switch' : undefined
+}
 
 type Stage = { name: string; mood: string; status: string; color: string; hint: string }
 
@@ -265,8 +281,15 @@ const warn = async ($: EngineInterface, r: Reading) => {
 export const register: Register = (on, options) => {
   const instructions = typeof options?.checkpointInstructions === 'string' ? options.checkpointInstructions : ''
   // Mood: Vivid (the default) or Calm, the same palette repainted in pastels.
-  const mood: Mood = String(options?.mood ?? '').toLowerCase() === 'calm' ? 'calm' : 'vivid'
-  const stageIn = (fill: number): Stage => {
+  // The setting is the default; the switch in the panel or `/context-dusk calm`
+  // overrides it, in this session and the next ones.
+  const setting: Mood = String(options?.mood ?? '').toLowerCase() === 'calm' ? 'calm' : 'vivid'
+  // The context panel's width as last drawn while docked on the desktop, in
+  // the cells the app measures panes in; 0 while it is closed. The sky keeps
+  // its sun clear of it. Kept here, not in state: a drawing may not write
+  // state, so the panel asks the sky to redraw when its width changes.
+  let paneCells = 0
+  const stageIn = (fill: number, mood: Mood): Stage => {
     const s = stageOf(fill)
 
     return mood === 'calm' ? { ...s, color: pastel(s.color, fill, true) } : s
@@ -280,14 +303,41 @@ export const register: Register = (on, options) => {
     } catch (error) {
       $.ui.log(`context-dusk: ${String(error)}`)
     }
-    await $.command.register({ name: 'context-dusk', description: 'Open the context panel' })
+    try {
+      await loadMood($, setting)
+    } catch (error) {
+      $.ui.log(`context-dusk: ${String(error)}`)
+    }
+    await $.command.register({
+      name: 'context-dusk',
+      description: 'Open the context panel; add calm, vivid or switch to change the sky',
+    })
     void $.ui.open({ id: PANE, title: 'Context' })
     await refresh($, true)
 
     return started
   })
 
-  on('command.run', { command: 'context-dusk' }, async $ => {
+  // The panel closing: the sun can go back towards the window's edge.
+  on('ui.close', { id: PANE }, async ($, e, next) => {
+    const result = await next(e)
+    if (paneCells !== 0) {
+      paneCells = 0
+      $.ui.invalidate('ui.render')
+    }
+
+    return result
+  })
+
+  on('command.run', { command: 'context-dusk' }, async ($, e) => {
+    const pick = moodArg(e.args)
+    if (pick !== undefined) {
+      const mood = pick === 'switch' ? ((await moodNow($, setting)) === 'calm' ? 'vivid' : 'calm') : pick
+      await setMood($, mood, setting)
+
+      return { text: `Sky set to ${mood === 'calm' ? 'Calm' : 'Vivid'}. New sessions start with it too.` }
+    }
+    if (e.args.trim() !== '') return { text: 'Try /context-dusk, or /context-dusk calm, vivid or switch.' }
     await $.ui.open({ id: PANE, title: 'Context' })
     await refresh($, true)
 
@@ -329,9 +379,10 @@ export const register: Register = (on, options) => {
     const r = await read($, reading)
     // Whole percents, so the sky redraws once per percent and no more.
     const fill = r === null ? 0 : Math.round(fillOf(r) * 100) / 100
-    const stage = stageIn(fill)
+    const mood = await moodNow($, setting)
+    const stage = stageIn(fill, mood)
 
-    return <Svg source={sceneSvg(fill, mood)} alt={`${stage.name} sky: context ${Math.round(fill * 100)}% full`} isInteractive />
+    return <Svg source={sceneSvg(fill, mood, panePx(paneCells))} alt={`${stage.name} sky: context ${Math.round(fill * 100)}% full`} isInteractive />
   })
 
   // The bar above the message box.
@@ -349,7 +400,8 @@ export const register: Register = (on, options) => {
     }
 
     const fill = fillOf(r)
-    const stage = stageIn(fill)
+    const mood = await moodNow($, setting)
+    const stage = stageIn(fill, mood)
     const left = turnsLeft(r)
     const isNarrow = (e.props.bodyColumns ?? 80) < 60
 
@@ -394,6 +446,12 @@ export const register: Register = (on, options) => {
   // The panel.
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text, Button, Svg } = $.ui.resolve(e)
+    // Tell the sky how wide the panel is, when that changed.
+    const cells = e.surface === 'desktop' && e.props.placement === 'dock' ? e.props.bodyColumns : 0
+    if (cells !== paneCells) {
+      paneCells = cells
+      $.ui.invalidate('ui.render')
+    }
     const columns = e.props.bodyColumns ?? 40
     const isRich = e.surface !== 'terminal' && Svg !== undefined
     const r = await read($, reading)
@@ -407,7 +465,8 @@ export const register: Register = (on, options) => {
     }
 
     const fill = fillOf(r)
-    const stage = stageIn(fill)
+    const mood = await moodNow($, setting)
+    const stage = stageIn(fill, mood)
 
     const bar = (width: number) => {
       const c = barCells(r, width)
@@ -593,6 +652,12 @@ export const register: Register = (on, options) => {
                 onPress={() => checkpoint($, r, instructions)}
               />
               <Button key="refresh" label="↻" dimColor onPress={() => refresh($, true)} />
+              <Button
+                key="mood"
+                label={mood === 'calm' ? 'Vivid sky' : 'Calm sky'}
+                dimColor
+                onPress={() => setMood($, mood === 'calm' ? 'vivid' : 'calm', setting)}
+              />
             </Box>
             <Text size="caption" dimColor>
               Checkpoint saves this session's decisions to the vault, so you can end or compact safely.
@@ -675,10 +740,36 @@ export const register: Register = (on, options) => {
             onPress={() => checkpoint($, r, instructions)}
           />
           <Button key="refresh" label="↻" dimColor onPress={() => refresh($, true)} />
+          <Button
+            key="mood"
+            label={mood === 'calm' ? 'Vivid sky' : 'Calm sky'}
+            dimColor
+            onPress={() => setMood($, mood === 'calm' ? 'vivid' : 'calm', setting)}
+          />
         </Box>
       </Box>
     )
   })
+}
+
+const moodNow = async ($: EngineInterface, setting: Mood): Promise<Mood> => (await read($, moodPick)) ?? setting
+
+const setMood = async ($: EngineInterface, mood: Mood, setting: Mood) => {
+  await update($, moodPick, () => mood)
+  await $.store.set(MOOD_KEY, { mood, setting } satisfies SavedMood)
+}
+
+// Picks up the saved pick at the start of a session (and on a reload, which a
+// change to the setting causes): kept while the setting is the one it was made
+// under, dropped once the setting has changed since.
+const loadMood = async ($: EngineInterface, setting: Mood) => {
+  const saved = (await $.store.get(MOOD_KEY)) as Partial<SavedMood> | undefined
+  if (saved !== undefined && isMood(saved.mood) && saved.setting === setting) {
+    await update($, moodPick, () => saved.mood as Mood)
+  } else {
+    if (saved !== undefined) await $.store.delete(MOOD_KEY)
+    await update($, moodPick, () => null)
+  }
 }
 
 const checkpoint = async ($: EngineInterface, r: Reading, instructions: string) => {

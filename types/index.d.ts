@@ -34,6 +34,8 @@ declare module 'claude-code' {
       warned: number
       /** Whether the panel lists the overhead's parts. */
       showOverhead: boolean
+      /** The mood picked with the switch; null follows the Mood setting. */
+      mood: 'vivid' | 'calm' | null
     }
   }
 }

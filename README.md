@@ -2,9 +2,9 @@
 
 A Claude Code mod that shows how full your session's context is, so you can see when it's time to wrap up before auto-compact kicks in.
 
-- **The sky behind the chat** moves from morning to night as the context fills. Morning is calm and sunny, afternoon warms up, sunset arrives at 80%, and by 90% it's dusk with a red glow at the edges. The sky holds still and changes only as the context grows. It's drawn behind every panel, so anything moving in it would make the app redraw the whole window; a still sky costs next to nothing. The sun keeps to the right edge and the moon to the left, so you see them in a narrow window too.
+- **The sky behind the chat** moves from morning to night as the context fills. Morning is calm and sunny, afternoon warms up, sunset arrives at 80%, and by 90% it's dusk with a red glow at the edges. The sky holds still and changes only as the context grows. It's drawn behind every panel, so anything moving in it would make the app redraw the whole window; a still sky costs next to nothing. The moon keeps to the left edge. The sun sits in the clear sky between the chat's frosted edge and the context panel, and moves with the panel as you resize it or close it; in a narrow window it stays near the right edge, so you still see it.
 - **A bar above the prompt** starts with a small sun that sinks towards its horizon as the context fills, then shows tokens used, how far along the way to auto-compact you are, roughly how many turns are left, and the current stage. A soft glow in the sun's colour sits behind the sun and the dots, and from 90% a red halo joins it. Nothing in the mod moves: a pulse here measured at around 40% of a CPU core at dusk, because every change made the app redraw the frosted glass over the sky.
-- **A side panel** (`/context-dusk`) has the detail: room left before auto-compact, a bar that separates your conversation (which grows) from the fixed overhead every session starts with, a cautious turns-left estimate, and when the session last compacted.
+- **A side panel** (`/context-dusk`) has the detail and a switch between the Vivid and Calm moods: room left before auto-compact, a bar that separates your conversation (which grows) from the fixed overhead every session starts with, a cautious turns-left estimate, and when the session last compacted.
 - **A warning at 80% and 90%**, shown once each, with a Checkpoint button that asks Claude to save the session's state before you end or compact.
 
 ## Install
@@ -42,6 +42,8 @@ Pick it when you install, or later with the same command:
 ```
 /plugin configure context-dusk@aragorn121
 ```
+
+To flip between them without leaving the session, press **Calm sky** or **Vivid sky** in the side panel, or type `/context-dusk calm`, `/context-dusk vivid` or `/context-dusk switch`. The sky, the bar and the panel change at once, and new sessions start with the mood you picked. If you change the Mood setting later, the setting wins and the switch starts from it again.
 
 ## Stages
 
