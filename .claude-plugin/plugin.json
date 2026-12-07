@@ -1,6 +1,6 @@
 {
   "name": "context-dusk",
-  "version": "0.20.1",
+  "version": "0.21.1",
   "description": "Shows how full this session's context is: a day-into-night sky behind the chat, a bar above the prompt and a detail panel, with a warning at 80%.",
   "author": {
     "name": "aragorn121"
@@ -17,7 +17,7 @@
     "mood": {
       "type": "string",
       "title": "Mood",
-      "description": "Vivid is the full-colour sky. Calm repaints it in light pastels: mint hills, a baby-blue sky, peach sunsets and a soft periwinkle night. The 90% warning stays red in both.",
+      "description": "Vivid (Bright Day) is a high-energy sunny landscape with golden afternoons. Calm (Still Morning) is a quiet misty scene over still water. The 90% warning stays red in both.",
       "options": [
         "Vivid",
         "Calm"

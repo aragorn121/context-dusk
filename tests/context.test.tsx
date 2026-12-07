@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { barCells, panePx, sourcesOf, split, toolLabel, turnsLeft } from '../hooks/register'
-import { barGlowSvg, barSunSvg, pastel, sceneSvg } from '../hooks/scene'
+import { barGlowSvg, barSunSvg, frameAt, pastel, sceneSvg } from '../hooks/scene'
 
 const usageAt = (tokens: number, size = 400_000, at = 387_000) => ({
   value: {
@@ -336,9 +336,34 @@ test('Calm and Vivid both draw at every stage within the size limit, and nothing
       }
     }
   }
-  // Calm changes the colours, not the drawing.
-  expect(sceneSvg(0.3, 'calm') === sceneSvg(0.3)).toBe(false)
-  expect(sceneSvg(0.3, 'calm').length).toBe(sceneSvg(0.3).length)
+  // Calm is its own scene: still water and one tree, no flowers or rays.
+  expect(sceneSvg(0.3, 'calm').includes('url(#lake)')).toBe(true)
+  expect(sceneSvg(0.3).includes('url(#lake)')).toBe(false)
+  expect(sceneSvg(0.3, 'calm').length < sceneSvg(0.3).length).toBe(true)
+})
+
+test('morning and afternoon look like different times of day in both moods', () => {
+  // Vivid: dew mist in the morning only; golden light and long shadows in the afternoon.
+  expect(sceneSvg(0.2).includes('url(#dew)')).toBe(true)
+  expect(sceneSvg(0.6).includes('url(#dew)')).toBe(false)
+  expect(sceneSvg(0.2).includes('url(#goldwash)')).toBe(false)
+  expect(sceneSvg(0.6).includes('url(#goldwash)')).toBe(true)
+  // Calm: thick mist in the morning that has lifted by afternoon, when the water glints.
+  const mistOf = (svg: string) => +/id="cmist"[^]*?stop-opacity="([\d.]+)"\/><stop offset="1"/.exec(svg)![1]
+  expect(mistOf(sceneSvg(0.2, 'calm')) > 0.6).toBe(true)
+  expect(mistOf(sceneSvg(0.6, 'calm')) < 0.3).toBe(true)
+  expect(sceneSvg(0.2, 'calm').includes('#fffaf0')).toBe(false)
+  expect(sceneSvg(0.6, 'calm').includes('#fffaf0')).toBe(true)
+})
+
+test('Calm keeps the sun on the same path and in the same place beside the panel', () => {
+  for (const fill of [0.2, 0.6, 0.82]) {
+    const f = frameAt(fill)
+    expect(sceneSvg(fill, 'calm').includes(`cx="${f.sunX.toFixed(1)}" cy="${f.sunY.toFixed(1)}"`)).toBe(true)
+  }
+  expect(sceneSvg(0.3, 'calm', 305)).toContain('min(0.75 * (100% - 305px) + 349px, 100% - 305px - 90 * max(0.0625vw, 0.1vh))')
+  // Dusk in Calm: the warning edge is the same red.
+  expect(sceneSvg(0.95, 'calm').includes('url(#edge)')).toBe(true)
 })
 
 test('Calm repaints in lighter pastels, keeps night darker than day and the 90% warning red', async () => {

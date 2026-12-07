@@ -35,7 +35,11 @@ For example: `Put decisions in docs/DECISIONS.md and next steps in TODO.md.`
 
 ## Choose a mood
 
-**Mood** has two settings. **Vivid**, the default, is the full-colour sky. **Calm** repaints the same scene in light pastels, the way a painter adds white: mint hills, a baby-blue sky and a butter-yellow sun, peach and apricot at sunset, and a soft periwinkle night instead of near-black. Shadows stay coloured rather than grey. The bar and the side panel follow the mood. Day still turns to night in Calm, and the 90% warning stays the same clear red in both.
+**Mood** has two settings, each its own scene. **Vivid: Bright Day**, the default, is high energy: a deep blue sky, a golden sun with still rays, rolling sunlit hills and wildflowers. Morning is cool and fresh, with dew mist in the dips and long, crisp white rays; by afternoon the light turns golden, the sun keeps only a few short, soft rays, the clouds catch gold and the shadows lengthen. Sunset blazes orange and dusk turns indigo.
+
+**Calm: Still Morning** is quiet and reflective: long flat layers of land fading into mist, still water that mirrors the sky, one slender, leafy tree and a soft sun that glows rather than shines, butter-warm in the morning and honey in the afternoon. Morning is cool and misty; by afternoon the mist has lifted, the light is honey and the water glints. Sunset goes lavender to peach and dusk is a soft indigo with a moon.
+
+In both, the sun follows the same path and sits in the same place beside the panel, the bar follows the mood, and the 90% warning is the same clear red.
 
 Pick it when you install, or later with the same command:
 
