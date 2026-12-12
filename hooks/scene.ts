@@ -321,6 +321,15 @@ export const CHAT_PX = 1052
 export const FROST_PX = 172
 // One unit of the 1600 x 1000 scene on screen: the scene covers the window.
 const UNIT = 'max(0.0625vw, 0.1vh)'
+// The Calm tree, at TREE_X from the left in its own layer, keeps to the middle
+// of the clear sky left of the chat's frost, so its crown never sits under the
+// text. It goes no closer to the window's edge than 60 scene units.
+export const TREE_X = 260
+const treeShift = (panePx: number): string => {
+  const pane = `${Math.max(0, Math.round(panePx))}px`
+  return `calc(max(0.25 * (100% - ${pane}) - ${(CHAT_PX / 2 + FROST_PX) / 2}px, 60 * ${UNIT}) - ${TREE_X} * ${UNIT})`
+}
+
 const sunShift = (panePx: number, sunX: number): string => {
   const pane = `${Math.max(0, Math.round(panePx))}px`
   const gapMid = `0.75 * (100% - ${pane}) + ${(CHAT_PX / 2 + FROST_PX) / 2}px`
@@ -848,7 +857,7 @@ const calmScene = (fill: number, panePx = 0): string => {
   const treeShade = mixColor(c.tree, '#2a3340', 0.22)
   const treeLit = mixColor(c.tree, mixColor('#f6f0d8', c.sun, 0.5), 0.3 * daylight)
   const treeBody = (dy: number, flip: boolean) => {
-    const t = `translate(260 ${WATER + dy})${flip ? ' scale(1 -1)' : ''}`
+    const t = `translate(${TREE_X} ${WATER + dy})${flip ? ' scale(1 -1)' : ''}`
     return (
       `<g transform="${t}">` +
       `<use href="#ctrunk" fill="${mixColor(c.tree, '#3a3a36', 0.3)}"/>` +
@@ -868,6 +877,7 @@ const calmScene = (fill: number, panePx = 0): string => {
     `<style>`,
     `.veil { opacity: 0; }`,
     `.sun { transform-box: view-box; transform: translateX(${sunShift(panePx, f.sunX)}); }`,
+    `.tree { transform-box: view-box; transform: translateX(${treeShift(panePx)}); }`,
     `@media (prefers-color-scheme: dark) { .veil { opacity: ${n(0.32 * (1 - stars))}; } }`,
     `</style>`,
     `<defs>`,
@@ -903,8 +913,9 @@ const calmScene = (fill: number, panePx = 0): string => {
       `<path d="${CALM_NEAR}" fill="${c.near}"/>`,
       `<rect y="${WATER}" width="1600" height="${1000 - WATER}" fill="url(#lake)"/>`,
       `<g fill="${c.mist}" opacity="0.5"><rect x="120" y="${WATER + 34}" width="520" height="1.5"/><rect x="380" y="${WATER + 76}" width="480" height="1.5"/><rect x="900" y="${WATER + 120}" width="440" height="1.5"/><rect x="1080" y="${WATER + 170}" width="400" height="1.5"/></g>`,
-      tree,
     ].join('')),
+    // The tree's own layer, kept by the left edge and moved clear of the chat by the rule above.
+    `<g class="tree"><svg width="100%" height="100%" overflow="visible" viewBox="0 0 1600 1000" preserveAspectRatio="xMinYMid slice">${tree}</svg></g>`,
     sunLayer(reflection),
     `<!-- mood -->`,
     layer('xMid',

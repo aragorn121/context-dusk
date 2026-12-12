@@ -571,3 +571,10 @@ test("the conversation's parts never add up to more than the conversation", asyn
   expect(await pane.find({ type: 'Text', text: /^Rough: / })).toBeDefined()
   await pane.unmount()
 })
+
+test("Calm's tree keeps to the clear sky left of the chat's frost, not under the text", () => {
+  const svg = sceneSvg(0.3, 'calm', 305)
+  expect(svg).toContain('.tree { transform-box: view-box; transform: translateX(calc(max(0.25 * (100% - 305px) - 349px, 60 * max(0.0625vw, 0.1vh)) - 260 * max(0.0625vw, 0.1vh))); }')
+  expect(/<g class="tree"><svg [^>]*overflow="visible"[^>]*preserveAspectRatio="xMinYMid slice">/.test(svg)).toBe(true)
+  expect(sceneSvg(0.3, 'calm')).toContain('0.25 * (100% - 0px)')
+})
